@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data: blob:; base-uri 'none'; form-action 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'">
+<title>Folio</title>
+<link rel="stylesheet" href="./main.css">
+<script defer src="./main.js"></script>
+</head>
+<body data-mode="edit">
+<header class="topbar" id="header">
+  <button id="toggleOutline" title="显示文档大纲" aria-label="文档大纲"><i data-icon="PanelLeft"></i></button>
+  <span class="divider"></span>
+  <button id="doc" title="新建、打开或保存文件"><span class="dot"></span><b id="name">未命名.md</b><i data-icon="ChevronDown"></i></button>
+  <div class="drag"></div>
+  <nav class="switch" aria-label="视图">
+    <button data-mode="read" title="阅读  ⌘1">阅读</button>
+    <button data-mode="edit" title="编辑  ⌘2" class="active">编辑</button>
+    <button data-mode="split" title="分栏  ⌘3">分栏</button>
+  </nav>
+  <button id="findBtn" title="查找  ⌘F" aria-label="查找"><i data-icon="Search"></i></button>
+  <button id="exportBtn" title="导出 Word 或 PDF  ⌘E"><i data-icon="Share"></i>导出<i data-icon="ChevronDown"></i></button>
+</header>
+<section id="main">
+  <aside id="outline" hidden><h3>文档大纲</h3><div id="toc"></div><div id="progress"></div></aside>
+  <div id="workspace">
+    <div class="format">
+      <div id="tools" role="toolbar" aria-label="正文格式">
+        <button data-cmd="paragraph" title="正文">正文</button>
+        <button data-cmd="heading" data-level="1" title="一级标题">H1</button>
+        <button data-cmd="heading" data-level="2" title="二级标题">H2</button>
+        <button data-cmd="heading" data-level="3" title="三级标题">H3</button>
+        <span class="divider"></span>
+        <button data-cmd="bold" title="粗体  ⌘B"><strong>B</strong></button>
+        <button data-cmd="italic" title="斜体  ⌘I"><em>I</em></button>
+        <span class="divider"></span>
+        <button data-cmd="bulletList" title="无序列表"><i data-icon="List"></i></button>
+        <button data-cmd="orderedList" title="有序列表"><i data-icon="ListOrdered"></i></button>
+        <span class="divider"></span>
+        <button data-cmd="link" title="链接  ⌘K"><i data-icon="Link"></i></button>
+        <button data-cmd="image" title="插入本地图片"><i data-icon="Image"></i></button>
+        <button data-cmd="table" title="插入或编辑表格"><i data-icon="Table"></i></button>
+        <button data-cmd="math" title="LaTeX 公式"><i data-icon="Pi"></i></button>
+      </div>
+    </div>
+    <div class="editor-wrap">
+      <div class="scroller" id="editorScroll"><article id="rich" class="prose"></article></div>
+      <div id="source"></div>
+      <div class="scroller" id="previewScroll"><article id="preview" class="prose"></article></div>
+    </div>
+  </div>
+</section>
+<footer id="status">
+  <button id="save" title="保存  ⌘S">已保存</button>
+  <span id="pos"></span><span class="space"></span>
+  <span id="words"></span><span>Markdown</span>
+  <button id="zoom" title="调整显示比例"><span id="percent">100%</span><i data-icon="ChevronDown"></i></button>
+</footer>
+<div class="popover" id="fileMenu" hidden>
+  <button data-action="new"><i data-icon="FilePlus2"></i>新建文档<kbd>⌘N</kbd></button>
+  <button data-action="open"><i data-icon="FolderOpen"></i>打开文件…<kbd>⌘O</kbd></button><hr>
+  <button data-action="save"><i data-icon="Save"></i>保存<kbd>⌘S</kbd></button>
+  <button data-action="saveAs"><i data-icon="Files"></i>另存为…<kbd>⇧⌘S</kbd></button>
+  <button data-action="export"><i data-icon="Share"></i>导出…<kbd>⌘E</kbd></button>
+</div>
+<div class="popover" id="tableMenu" hidden>
+  <button data-table="addRow"><i data-icon="Rows3"></i>在下方插入行</button>
+  <button data-table="addColumn"><i data-icon="Columns3"></i>在右侧插入列</button><hr>
+  <button data-table="deleteRow">删除当前行</button><button data-table="deleteColumn">删除当前列</button>
+  <button data-table="deleteTable" class="danger">删除表格</button>
+</div>
+<div class="popover" id="zoomMenu" hidden></div>
+<div class="popover" id="finder" hidden>
+  <i data-icon="Search"></i><input type="search" id="query" placeholder="查找文稿" aria-label="查找文稿">
+  <span id="matches"></span>
+  <button id="previous" title="上一个"><i data-icon="ArrowUp"></i></button><button id="next" title="下一个"><i data-icon="ArrowDown"></i></button>
+  <button id="finishFind" title="完成查找"><i data-icon="X"></i></button>
+</div>
+<dialog id="entry">
+  <form id="entryForm">
+    <h2 id="entryTitle"></h2><label id="labelWrap">链接文字<input id="linkText" autocomplete="off"></label>
+    <textarea rows="3" id="entryValue" required spellcheck="false"></textarea><div id="mathPreview"></div>
+    <div class="form-actions"><button type="button" id="unlink" class="danger">移除链接</button>
+    <span class="space"></span><button type="button" id="cancelEntry">取消</button><button type="submit" class="primary" id="applyEntry">插入</button></div>
+  </form>
+</dialog>
+<section id="proof" hidden>
+  <header class="topbar">
+    <button id="back"><i data-icon="ChevronLeft"></i>返回编辑</button><span class="dot"></span><b id="proofName"></b>
+    <div class="drag"></div><strong>导出预览</strong><div class="drag"></div>
+    <button id="smaller" title="缩小"><i data-icon="Minus"></i></button><span id="proofScale">100%</span>
+    <button id="larger" title="放大"><i data-icon="Plus"></i></button><span class="divider"></span>
+    <button id="fit" title="适合窗口"><i data-icon="Expand"></i></button>
+  </header>
+  <div class="proof-main">
+    <div id="stage">
+      <div id="sheetScroll"><img id="sheet" alt="导出分页预览" hidden></div>
+      <div id="proofMessage"><span id="renderStatus"></span><button id="retry" hidden>重试</button></div>
+      <div id="paginator"><button id="prevPage" title="上一页"><i data-icon="ChevronLeft"></i></button><span id="pageInfo"></span><button id="nextPage" title="下一页"><i data-icon="ChevronRight"></i></button></div>
+    </div>
+    <form id="settings">
+      <h2>导出设置</h2>
+      <label for="exportName">文件名</label><input id="exportName" required maxlength="120" autocomplete="off">
+      <span>格式</span>
+      <div class="types"><label><input type="checkbox" id="docx" checked>Word (.docx)</label><label><input type="checkbox" id="pdf" checked>PDF</label></div>
+      <hr>
+      <label>纸张<select id="paper"><option>A4</option><option>Letter</option></select></label>
+      <label>页边距<select id="margin"><option value="20">上下 15 mm，左右 20 mm</option><option value="25" selected>上下 20 mm，左右 25 mm</option><option value="30">上下 25 mm，左右 30 mm</option></select></label>
+      <label>正文<select id="size"><option value="11">宋体-简　11 pt</option><option value="12" selected>宋体-简　12 pt</option><option value="13">宋体-简　13 pt</option><option value="14">宋体-简　14 pt</option></select></label>
+      <label><input id="numbers" type="checkbox" checked>显示页码</label>
+      <div class="space"></div>
+      <button type="button" id="reveal" hidden><i data-icon="FolderOpen"></i>在访达中显示</button>
+      <button class="primary" type="submit" id="confirmExport" disabled>导出 2 个文件</button>
+    </form>
+  </div>
+</section>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

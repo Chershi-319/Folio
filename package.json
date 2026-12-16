@@ -1,0 +1,44 @@
+{
+  "name": "folio",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Folio · 本地 Markdown 阅读与写作",
+  "type": "module",
+  "scripts": {
+    "web": "node tools/build.mjs",
+    "build": "bash tools/build.sh",
+    "test": "node tests/ui.mjs && node tests/rich.mjs && node tests/word.mjs && node tests/print.mjs",
+    "test:mac": "bash tests/macos.sh",
+    "release": "bash tools/release.sh",
+    "source": "node tools/source.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/extension-mathematics": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@vscode/markdown-it-katex": "^1.1.2",
+    "fflate": "^0.8.4",
+    "katex": "^0.18.10",
+    "lucide": "^1.93.0",
+    "markdown-it": "^15.1.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "marked": "^18.4.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

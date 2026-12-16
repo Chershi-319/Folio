@@ -1,0 +1,19 @@
+node_modules/
+.build/
+dist/
+*.app/
+*.dmg
+*.zip
+.DS_Store
+__pycache__/
+*.pyc
+.env
+.env.*
+*.p12
+*.p8
+*.key
+*.mobileprovision
+# Private design exploration and prototype files are not needed to build Folio.
+/设计稿/
+/设计预览.md
+/导出样张/

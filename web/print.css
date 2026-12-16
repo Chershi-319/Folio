@@ -1,0 +1,27 @@
+/* WKPDFConfiguration uses one view point per CSS pixel. All lengths here are in print points. */
+* {box-sizing:border-box}
+html,body {padding:0;margin:0;background:white;color:#222323;overflow:hidden}
+body {font-family:"Times New Roman","Songti SC","STSong","PingFang SC",serif;font-size:var(--size);line-height:1.7}
+section {background:white;position:relative;width:var(--w);height:var(--h);padding:var(--my) var(--mx)}
+article {display:flex;flex-direction:column;align-items:stretch}
+article>* {flex:none;min-width:0;margin:0 0 7px;overflow-wrap:anywhere;white-space:pre-wrap;font-kerning:normal}
+article>:first-child {margin-top:0}
+h1,h2,h3,h4,h5,h6 {font-size:var(--size);color:#191918;line-height:1.35;margin:10px 0 6px}
+h1 {font-size:26px}
+h2 {font-size:16px}
+h3 {font-size:14px}
+blockquote {border-left:2px solid #e98026;padding-left:10px;color:#57534e}
+.list {padding-left:16px;text-indent:-16px}
+pre,code {font: .90em/1.55 Menlo,monospace}
+pre {padding:7px 9px;tab-size:4;background:#f6f5f2;border-radius:3px}
+hr {width:100%;border:none;border-top:1px solid #82817d}
+figure {text-align:center;margin:2px 0 5px;line-height:0}
+img {vertical-align:middle}
+.caption,footer {text-align:center;font-size:9.5px;color:#66655f;line-height:1.4}
+footer {position:absolute;bottom:21px;left:0;right:0}
+table {table-layout:fixed;width:100%;border-collapse:collapse;font-size:calc(var(--size) - .5px);border:1px solid #42423f;border-width:1px 0}
+td,th {padding:4px 6px;vertical-align:middle;font-weight:400;line-height:1.48;word-break:break-word}
+th {border-bottom:.6px solid #757572;font-weight:600}
+.math {text-align:center;padding:4px 0}
+.katex-display {margin:0}
+a {color:#894215;text-underline-offset:1.8px}
