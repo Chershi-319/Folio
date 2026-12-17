@@ -29,7 +29,7 @@ try {
   const get = () => page.evaluate(() => r.get())
   assert.equal(await get(), demo)
   assert.equal(await page.evaluate(() => updates), 0)
-  assert.equal(await page.locator('figure img').getAttribute('data-src'), 'sea.png')
+  assert.equal(await page.locator('figure img').getAttribute('data-src'), 'sea.jpg')
   assert.match(await page.locator('figcaption').textContent(), /暮光/)
   assert.equal(await page.locator('tr').count(), 4)
   assert.equal(await page.locator('.katex').count(), 1)

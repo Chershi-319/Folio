@@ -50,10 +50,9 @@
 | [@tiptap/pm](https://www.npmjs.com/package/@tiptap/pm/v/3.35.2) | 3.35.2 | MIT | 5 |
 | [@tiptap/starter-kit](https://www.npmjs.com/package/@tiptap/starter-kit/v/3.35.2) | 3.35.2 | MIT | 5 |
 | [@vscode/markdown-it-katex](https://www.npmjs.com/package/@vscode/markdown-it-katex/v/1.1.2) | 1.1.2 | MIT | 7 |
-| [katex](https://www.npmjs.com/package/katex/v/0.16.47) | 0.16.47 | MIT | 8 |
-| [entities](https://www.npmjs.com/package/entities/v/8.1.0) | 8.1.0 | BSD-2-Clause | 9 |
-| [fflate](https://www.npmjs.com/package/fflate/v/0.8.4) | 0.8.4 | MIT | 10 |
-| [katex](https://www.npmjs.com/package/katex/v/0.18.10) | 0.18.10 | MIT | 8 |
+| [entities](https://www.npmjs.com/package/entities/v/8.1.0) | 8.1.0 | BSD-2-Clause | 8 |
+| [fflate](https://www.npmjs.com/package/fflate/v/0.8.4) | 0.8.4 | MIT | 9 |
+| [katex](https://www.npmjs.com/package/katex/v/0.18.10) | 0.18.10 | MIT | 10 |
 | [linkify-it](https://www.npmjs.com/package/linkify-it/v/6.1.2) | 6.1.2 | MIT | 11 |
 | [linkifyjs](https://www.npmjs.com/package/linkifyjs/v/4.4.0) | 4.4.0 | MIT | 12 |
 | [lucide](https://www.npmjs.com/package/lucide/v/1.93.0) | 1.93.0 | ISC + MIT (Feather) | 13 |
@@ -81,7 +80,7 @@
 
 ## KaTeX 数学字体
 
-KaTeX 代码采用 MIT 许可证。随包分发的数学字体采用 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/)。下列版权和保留字体名称来自同名字体的 TrueType 元数据，涵盖打包的 TTF、WOFF 和 WOFF2 格式。
+KaTeX 代码采用 MIT 许可证。随包分发的 WOFF2 数学字体采用 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/)。下列版权和保留字体名称来自同一版本同名字体的 TrueType 元数据。
 
 ```text
 Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
@@ -484,14 +483,28 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 8. katex@0.16.47
-
-同一声明也适用于 katex@0.18.10。
+### 8. entities@8.1.0
 
 ```text
-The MIT License (MIT)
+Copyright (c) Felix Böhm
+All rights reserved.
 
-Copyright (c) 2013-2020 Khan Academy and other contributors
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### 9. fflate@0.8.4
+
+```text
+MIT License
+
+Copyright (c) 2026 Arjun Barrett
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -512,28 +525,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 9. entities@8.1.0
+### 10. katex@0.18.10
 
 ```text
-Copyright (c) Felix Böhm
-All rights reserved.
+The MIT License (MIT)
 
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-
-Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
-EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-### 10. fflate@0.8.4
-
-```text
-MIT License
-
-Copyright (c) 2026 Arjun Barrett
+Copyright (c) 2013-2020 Khan Academy and other contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

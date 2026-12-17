@@ -1,0 +1,40 @@
+#updates {
+  width:min(430px,88vw); max-height:calc(100vh - 46px); overflow:auto;
+  background:#fbf9f5; border:1px solid #44361814; padding:22px 24px 21px; border-radius:19px;
+  box-shadow:0 20px 60px #31271829, 0 3px 9px #3127180a;
+}
+#updates::backdrop {background:#33291928}
+#updates header {display:flex; gap:11px; align-items:center}
+#updatesLogo {margin-left:-5px}
+#updates h2 {margin:0 0 4px; font-size:19px; font-weight:640}
+#updates p {margin:0; font-size:13px; color:#6c6963; line-height:1.55}
+#updatesClose {margin-left:auto; align-self:flex-start; color:#57544e; border-radius:50%; padding:6px}
+#updatesClose:focus:not(:focus-visible) {box-shadow:none}
+.update-result {margin:17px 0 13px; padding:15px 17px; background:#f0ede8; border-radius:12px}
+#updateStatus {display:block; font-size:16px; line-height:1.4; margin-bottom:3px; font-weight:590; overflow-wrap:anywhere}
+#updates #updateError {margin-top:7px; color:#994318}
+#updates #releaseNotes {
+  max-height:clamp(58px,16vh,142px); overflow:auto; white-space:pre-line; overflow-wrap:anywhere;
+  border-top:1px solid #35270f18; padding-top:9px; margin-top:10px; color:#423f3a;
+  user-select:text; -webkit-user-select:text; line-height:1.65;
+}
+.update-options label {justify-content:space-between; font-size:14px; height:41px; font-weight:470}
+.update-options label+label {border-top:1px solid #382b1a13}
+#updates input[type=checkbox] {
+  appearance:none; -webkit-appearance:none; box-shadow:none; width:35px; height:21px;
+  padding:2px; background:#ccc9c3; border-radius:20px; transition:background-color .12s; border:0;
+}
+#updates input[type=checkbox]:focus-visible {outline:2px solid #ed7a1490; outline-offset:2px}
+#updates input[type=checkbox]::before {
+  content:""; display:block; width:17px; height:17px; border-radius:50%;
+  box-shadow:0 1px 2px #0002; background:white; transition:transform .14s;
+}
+#updates input[type=checkbox]:checked {background:#ec7610}
+#updates input[type=checkbox]:checked::before {transform:translateX(14px)}
+#updates .update-disclosure {margin:10px 0 19px; font-size:12.5px}
+.update-actions {display:flex; justify-content:flex-end; gap:10px}
+.update-actions button {height:33px; padding:0 14px; font-size:13.5px; border-radius:8px}
+.update-actions svg {width:14px; height:14px}
+@media(prefers-reduced-motion:reduce){
+  #updates input[type=checkbox],#updates input[type=checkbox]::before {transition:none}
+}

@@ -14,7 +14,7 @@ folio_build_app() {
     mkdir -p "$res/demo" "$app/Contents/MacOS"
     plutil -lint tools/Info.plist
     cp -X tools/Info.plist "$app/Contents/"
-    cp -X examples/{海上观星.md,sea.png} "$res/demo/"
+    cp -X examples/{海上观星.md,sea.jpg} "$res/demo/"
     cp -X docs/guide.md "$res/Folio-Guide.md"
     cp -X LICENSE "$res/LICENSE"
 
@@ -27,10 +27,11 @@ folio_build_app() {
 
     for arch in arm64 x86_64; do
         echo "编译 Folio $folio_version · $arch · macOS $folio_minimum+"
-        xcrun swiftc -swift-version 5 -O -whole-module-optimization -module-name Folio \
+        xcrun swiftc -swift-version 5 -Osize -whole-module-optimization -module-name Folio \
             -target "$arch-apple-macosx$folio_minimum" native/*.swift \
             -framework Cocoa -framework WebKit -framework PDFKit \
             -framework UniformTypeIdentifiers -lz -o "$work/Folio-$arch"
+        xcrun strip -x "$work/Folio-$arch"
     done
     xcrun lipo -create "$work/Folio-arm64" "$work/Folio-x86_64" -output "$binary"
     xcrun lipo "$binary" -verify_arch arm64 x86_64

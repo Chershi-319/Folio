@@ -1,0 +1,89 @@
+/* Start window. Its title row leaves the macOS traffic lights unobstructed. */
+#home {
+  --rail:clamp(210px,19.8vw,282px);
+  --inset:clamp(12px,1.12vw,18px);
+  --paper:#fcf9f5;
+  position:relative; isolation:isolate; display:flex; flex:1; min-height:0;
+  background:var(--paper); color:#252421;
+}
+#home button {letter-spacing:0}
+.home-bar {position:absolute; inset:0 0 auto; height:49px; display:flex; align-items:center; z-index:1}
+#homeToggle {padding:5px; margin-left:calc(var(--rail) - var(--inset) - 38px); color:#514f4b}
+#homeToggle[aria-expanded=false] {margin-left:86px}
+#homeToggle:not(:hover) {background:transparent}
+#homeToggle svg {width:23px; height:23px}
+#homeSidebar {
+  width:var(--rail); flex:none; display:flex; flex-direction:column; gap:clamp(22px,4.6vh,40px);
+  padding:clamp(52px,7.35vh,64px) var(--inset) 0;
+  background:linear-gradient(155deg,#f1ede8 0%,#f3efeb 60%,#f0ece7 100%);
+  overflow:auto;
+}
+.home-brand {display:flex; align-items:center; margin-left:calc(var(--inset) - 8px); gap:10px;
+  font-size:27px; font-weight:690; letter-spacing:-.035em; color:#1d1c19}
+.home-brand img {width:56px; height:56px}
+#homeSidebar nav,.home-support {display:flex; flex-direction:column; gap:4px}
+#homeSidebar button {justify-content:flex-start; gap:15px; padding:0 0 0 clamp(17px,2vw,30px);
+  height:clamp(38px,5.25vh,46px); border-radius:10px; font-size:17px; font-weight:470}
+#homeSidebar svg,.home-actions svg {width:22px; height:22px; stroke-width:1.6}
+#homeSidebar button[aria-current] {background:rgba(58,48,32,.061); font-weight:580}
+#homeSidebar button[aria-current] svg {color:#ef7208; stroke-width:1.9}
+#homeSidebar button:hover {background-color:#40392c13}
+#homeSidebar button:active {background-color:#40392c21}
+#homeSidebar .home-support {margin-top:auto; color:#413f3b; gap:1px; padding:6px 0 clamp(18px,4vh,44px)}
+#homeSidebar .home-support button {height:40px; padding-left:calc(var(--inset) + 7px); gap:13px; font-size:15.5px}
+#homeSidebar .home-support svg {width:20px; height:20px}
+#homeSidebar #homeUpdates {height:30px; margin-top:11px; padding-right:10px; gap:8px; font-size:13.5px; color:#716e68; font-weight:430; font-variant-numeric:tabular-nums}
+#homeSidebar #homeUpdates svg {height:14px; width:14px; margin-left:auto; opacity:.72}
+#updateBadge {font-size:12.5px; font-weight:550; color:#a84000}
+#updateBadge::before {display:inline-block; content:''; margin-right:5px; height:7px; width:7px; border-radius:50%; background:#f57e14; vertical-align:1px}
+#welcome {display:flex; flex:1; align-items:center; justify-content:center; flex-direction:column;
+  padding:3vh 0 0; min-width:0}
+#welcome .paper-mark {width:clamp(115px,21.1vh,179px); height:auto; color:#24231f; overflow:visible}
+#welcomeTitle {font-size:clamp(32px,3.22vw,42px); margin:clamp(20px,4.2vh,36px) 0 clamp(20px,4.4vh,38px);
+  line-height:1.25; font-weight:670; letter-spacing:-.008em; color:#201f1c}
+.home-actions {width:clamp(324px,32vw,416px); display:flex; flex-direction:column; position:relative}
+.home-actions::after {position:absolute; content:""; left:0; right:0; top:50%; height:1px; background:#312b201a; pointer-events:none}
+.home-actions button {
+  position:relative; justify-content:flex-start; gap:17px; padding:0 5px;
+  height:clamp(52px,7.65vh,64px); font-weight:480; font-size:18.5px;
+}
+.home-actions button::before {position:absolute; content:""; inset:4px -9px;
+  border-radius:11px; z-index:-1; transition:background-color .13s}
+.home-actions button:hover,.home-actions button:active {background:transparent}
+.home-actions button:hover::before {background-color:#4a3f2b0d}
+.home-actions button:active::before {background-color:#4a3f2b19}
+.home-actions button:hover svg {color:#cf5900}
+.home-actions svg {width:24px; height:24px}
+.home-actions span {margin-left:auto; display:flex; gap:7px}
+.home-actions kbd {padding:0; margin:0; display:grid; place-items:center; width:31px; height:30px;
+  font-size:15.5px; font-weight:510; color:#64615b; border-radius:6px; line-height:1;
+  border:1px solid #cfcac3; box-shadow:0 1px 0 #cdc8c3; background:#ffffff1c}
+.home-actions kbd:first-child {font-size:17px}
+#welcome p {font-size:16px; font-weight:420; margin:clamp(19px,3.65vh,33px) 0 0; color:#77746f}
+#recentPane {width:min(650px,52vw); margin:auto; height:min(68vh,638px); display:flex; flex-direction:column}
+.recent-header {display:flex; align-items:center; gap:9px; margin-bottom:22px}
+#recentTitle {font-size:27px; margin:0; letter-spacing:-.02em}
+#recentBack {padding:5px; color:#55534f}
+#recentBack svg {width:24px; height:24px}
+#recentClear {font-size:14px; color:#69655e; margin-left:auto}
+#recentClear:hover {color:#b24d08}
+#recentList {min-height:0; overflow:auto; overscroll-behavior:contain; padding:3px}
+#recentList button {width:100%; gap:14px; justify-content:flex-start; padding:14px 16px; font-size:16px; border-radius:11px}
+#recentList svg {color:#67645e; width:22px; height:22px}
+#recentList button:hover svg {color:#d9680e}
+#recentList span {white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:start}
+#recentList span:last-child {margin-left:auto; font-size:13px; color:#777169; max-width:32%}
+#recentEmpty {margin:auto; text-align:center; color:#746f68; font-size:16px; padding-bottom:8vh}
+#recentEmpty>svg {width:42px; height:42px; color:#9f9990; stroke-width:1.35}
+#recentEmpty p {margin:13px 0 18px}
+#recentEmpty button {padding:7px 15px; font-size:15px; border:1px solid var(--rule); color:var(--ink)}
+#backHome {padding:5px; min-width:31px}
+#backHome svg {width:20px; height:20px}
+@media(max-width:1030px),(max-height:675px){
+  .home-brand {font-size:24px}
+  .home-brand img {width:49px; height:49px}
+  #homeSidebar button {gap:13px; font-size:16px}
+  .home-actions button {font-size:17px}
+  #welcome p {font-size:14px}
+  #homeSidebar #homeUpdates {margin-top:6px}
+}

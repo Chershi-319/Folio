@@ -5,11 +5,72 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data: blob:; base-uri 'none'; form-action 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'">
 <title>Folio</title>
+<link rel="stylesheet" href="./runtime.css">
 <link rel="stylesheet" href="./main.css">
+<script defer src="./runtime.js"></script>
 <script defer src="./main.js"></script>
 </head>
-<body data-mode="edit">
-<header class="topbar" id="header">
+<body data-mode="home">
+<main id="home" hidden>
+  <div class="home-bar">
+    <button id="homeToggle" aria-controls="homeSidebar" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏"><i data-icon="PanelLeft"></i></button>
+  </div>
+  <aside id="homeSidebar" aria-label="Folio 导航">
+    <div class="home-brand"><img id="folioLogo" alt="" draggable="false">Folio</div>
+    <nav aria-label="启动页">
+      <button id="homeStart" aria-current="page"><i data-icon="House"></i>首页</button>
+      <button id="homeRecent"><i data-icon="History"></i>最近打开</button>
+      <button id="homeSample"><i data-icon="FileText"></i>示例文稿</button>
+    </nav>
+    <div class="home-support">
+      <button id="homeGuide"><i data-icon="BookOpen"></i>使用指南</button>
+      <button id="homeContact" title="在浏览器中打开 Folio 的 GitHub 反馈页"><i data-icon="Mail"></i>联系我们</button>
+      <button id="homeAbout"><i data-icon="Info"></i>关于 Folio</button>
+      <button id="homeUpdates" aria-haspopup="dialog" title="检查更新与设置">
+        <span id="homeVersion"></span>
+        <span id="updateBadge" hidden>有新版本</span>
+        <i data-icon="ChevronRight"></i>
+      </button>
+    </div>
+  </aside>
+  <section id="welcome" aria-labelledby="welcomeTitle">
+    <svg class="paper-mark" width="176" height="166" viewBox="0 0 176 166" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <defs>
+        <linearGradient id="backSheet" x1="0" y1="0" x2="0.7" y2="1">
+          <stop stop-color="#FBF7EE"/><stop offset="1" stop-color="#F5ECE0"/>
+        </linearGradient>
+        <linearGradient id="topSheet" x1="0" y1="0" x2="0.9" y2="1">
+          <stop stop-color="#FFFEFB"/><stop offset="1" stop-color="#F9F4EB"/>
+        </linearGradient>
+      </defs>
+      <rect x="20" y="35" width="98" height="120" rx="8.5" fill="url(#backSheet)" transform="rotate(-13 69 95)"/>
+      <path d="M62 5 Q54 4 52 14 L30 114 Q28 124 38 126 L124 144 Q133 146 135 136 L153 47 Q154 43 151 39 L131 14 Q128 10 123 10 Z" fill="url(#topSheet)"/>
+      <path d="M127 11 L122 30 Q120 38 129 40 L153 45" fill="#F3EBDF"/>
+      <path d="M70 54 L118 64 M67 71 L92 77"/>
+      <circle cx="159" cy="143" r="10" stroke="none" fill="#F77B0B"/>
+    </svg>
+    <h1 id="welcomeTitle">欢迎使用 Folio</h1>
+    <div class="home-actions">
+      <button id="homeNew" data-action="new" aria-keyshortcuts="Meta+n"><i data-icon="FilePlus2"></i>新建文件<span><kbd>⌘</kbd><kbd>N</kbd></span></button>
+      <button id="homeOpen" data-action="open" aria-keyshortcuts="Meta+o"><i data-icon="FolderOpen"></i>打开文件<span><kbd>⌘</kbd><kbd>O</kbd></span></button>
+    </div>
+    <p>也可以直接拖入 Markdown 文件</p>
+  </section>
+  <section id="recentPane" aria-labelledby="recentTitle" hidden>
+    <div class="recent-header">
+      <button id="recentBack" title="返回首页  Esc" aria-label="返回首页"><i data-icon="ChevronLeft"></i></button>
+      <h1 id="recentTitle">最近打开</h1>
+      <button id="recentClear" hidden title="仅清除最近打开记录，保留原文件">清除记录</button>
+    </div>
+    <div id="recentList" aria-live="polite"></div>
+    <div id="recentEmpty" hidden>
+      <i data-icon="History"></i><p>暂无最近打开的文稿</p>
+      <button data-action="open"><i data-icon="FolderOpen"></i>打开文件</button>
+    </div>
+  </section>
+</main>
+<header class="topbar" id="header" hidden>
+  <button id="backHome" data-action="home" title="关闭文稿并返回首页  ⌘W" aria-label="返回首页"><i data-icon="House"></i></button>
   <button id="toggleOutline" title="显示文档大纲" aria-label="文档大纲"><i data-icon="PanelLeft"></i></button>
   <span class="divider"></span>
   <button id="doc" title="新建、打开或保存文件"><span class="dot"></span><b id="name">未命名.md</b><i data-icon="ChevronDown"></i></button>
@@ -22,7 +83,7 @@
   <button id="findBtn" title="查找  ⌘F" aria-label="查找"><i data-icon="Search"></i></button>
   <button id="exportBtn" title="导出 Word 或 PDF  ⌘E"><i data-icon="Share"></i>导出<i data-icon="ChevronDown"></i></button>
 </header>
-<section id="main">
+<section id="main" hidden>
   <aside id="outline" hidden><h3>文档大纲</h3><div id="toc"></div><div id="progress"></div></aside>
   <div id="workspace">
     <div class="format">
@@ -51,8 +112,9 @@
     </div>
   </div>
 </section>
-<footer id="status">
+<footer id="status" hidden>
   <button id="save" title="保存  ⌘S">已保存</button>
+  <button id="jumpBack" hidden title="返回跳转前的位置  ⌘["><i data-icon="ChevronLeft"></i>返回原处</button>
   <span id="pos"></span><span class="space"></span>
   <span id="words"></span><span>Markdown</span>
   <button id="zoom" title="调整显示比例"><span id="percent">100%</span><i data-icon="ChevronDown"></i></button>
@@ -63,6 +125,7 @@
   <button data-action="save"><i data-icon="Save"></i>保存<kbd>⌘S</kbd></button>
   <button data-action="saveAs"><i data-icon="Files"></i>另存为…<kbd>⇧⌘S</kbd></button>
   <button data-action="export"><i data-icon="Share"></i>导出…<kbd>⌘E</kbd></button>
+  <hr><button data-action="home"><i data-icon="House"></i>关闭文稿<kbd>⌘W</kbd></button>
 </div>
 <div class="popover" id="tableMenu" hidden>
   <button data-table="addRow"><i data-icon="Rows3"></i>在下方插入行</button>
@@ -80,6 +143,7 @@
 <dialog id="entry">
   <form id="entryForm">
     <h2 id="entryTitle"></h2><label id="labelWrap">链接文字<input id="linkText" autocomplete="off"></label>
+    <label id="targetWrap" hidden>文内标题<select id="targetHeading" aria-label="选择文内标题"></select></label>
     <textarea rows="3" id="entryValue" required spellcheck="false"></textarea><div id="mathPreview"></div>
     <div class="form-actions"><button type="button" id="unlink" class="danger">移除链接</button>
     <span class="space"></span><button type="button" id="cancelEntry">取消</button><button type="submit" class="primary" id="applyEntry">插入</button></div>
@@ -115,6 +179,32 @@
     </form>
   </div>
 </section>
+<dialog id="updates" aria-labelledby="updatesTitle">
+  <header>
+    <img id="updatesLogo" width="52" height="52" alt="" draggable="false">
+    <div>
+      <h2 id="updatesTitle">软件更新</h2>
+      <p id="currentVersion"></p>
+    </div>
+    <button id="updatesClose" aria-label="关闭软件更新" title="关闭  Esc" autofocus><i data-icon="X"></i></button>
+  </header>
+  <div class="update-result" role="status" aria-live="polite">
+    <strong id="updateStatus"></strong>
+    <p id="updateTime"></p>
+    <p id="updateError" hidden></p>
+    <p id="releaseNotes" hidden></p>
+  </div>
+  <div class="update-options">
+    <label>每天自动检查更新<input id="updateAutomatic" type="checkbox" role="switch" checked></label>
+    <label>接收测试版更新<input id="updateBeta" type="checkbox" role="switch"></label>
+  </div>
+  <p class="update-disclosure">仅向 GitHub 查询公开版本，不发送文稿、路径或账号信息。下载和安装由你决定。</p>
+  <div class="update-actions">
+    <button id="allReleases" hidden title="在浏览器打开 GitHub 的全部版本">查看发布页<i data-icon="ExternalLink"></i></button>
+    <button id="checkUpdates" class="primary">检查更新</button>
+    <button id="downloadUpdate" class="primary" title="在浏览器打开 GitHub 版本页" hidden>前往下载<i data-icon="ExternalLink"></i></button>
+  </div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>

@@ -22,6 +22,15 @@ final class EditorWindow: NSWindow {
 
 final class EditorView: WKWebView {
     var dropFile: ((URL) -> Void)?
+    var documentOpen = false
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if !documentOpen, [#selector(NSText.cut(_:)), #selector(NSText.copy(_:)),
+                           #selector(NSText.paste(_:)), #selector(NSText.selectAll(_:))].contains(item.action) {
+            return false
+        }
+        return super.validateUserInterfaceItem(item)
+    }
 
     private func manuscript(_ info: NSDraggingInfo) -> URL? {
         let pb = info.draggingPasteboard
@@ -60,10 +69,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private let images = DispatchQueue(label: "local.folio.images", qos: .userInitiated)
     private var ready = false
     private var pending: URL?
-    private var current: Manuscript?
+    private var current: Manuscript? { didSet { web.documentOpen = hasDocument } }
+    private var recentFiles: [String: URL] = [:]
+    var hasDocument: Bool { current != nil }
     private var printJob: Task<Void, Never>?
     private var proof: Proof? { didSet { printJob?.cancel() } }
     var helpWindow: NSWindow?
+    let updates = UpdateChecker(installed: Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "")
+    private var updatePanelOpen = false
     private var exported: URL?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -115,7 +128,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first(where: { $0.isFileURL }) else { return }
-        if ready { openURL(url) } else { pending = url }
+        openURL(url)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -124,7 +137,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard canLeave() else { return false }
+        if updatePanelOpen {
+            send(["type":"closeUpdates"])
+            return false
+        }
+        if hasDocument {
+            showHome()
+            return false
+        }
         helpWindow?.close()
         return true
     }
@@ -145,6 +165,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         ready = false
+        updatePanelOpen = false
         webView.loadFileURL(webDir.appendingPathComponent("index.html"), allowingReadAccessTo: webDir)
     }
 
@@ -172,22 +193,66 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         discard.hasDestructiveAction = true
         switch alert.runModal() {
         case .alertFirstButtonReturn: return save(asCopy:false)
-        case .alertThirdButtonReturn: doc.dirty = false; return true
+        case .alertThirdButtonReturn: return true
         default: return false
         }
+    }
+
+    private func showHome() {
+        guard canLeave() else { return }
+        current = nil
+        proof = nil
+        exported = nil
+        recentFiles.removeAll()
+        window.title = "Folio"
+        window.isDocumentEdited = false
+        send(["type":"home","version":updates.installed])
     }
 
     private func show(_ doc: Manuscript) {
         current = doc
         proof = nil
+        exported = nil
+        recentFiles.removeAll()
         window.title = doc.name
         window.isDocumentEdited = doc.dirty
-        send(["type":"file","markdown":doc.markdown,"name":doc.name,"demo":doc.demo,"dirty":doc.dirty])
+        var message: Message = ["type":"file","session":doc.sessionID,"markdown":doc.markdown,
+                                "name":doc.name,"demo":doc.demo,"untitled":doc.file == nil]
+        if doc.dirty { message["savedText"] = doc.savedText }
+        send(message)
         if let file = doc.file { NSDocumentController.shared.noteNewRecentDocumentURL(file) }
         window.makeKeyAndOrderFront(nil)
     }
 
-    private func openURL(_ url: URL) {
+    // Keep absolute URLs out of the page. Each list request replaces the previous IDs.
+    private func sendRecents() {
+        recentFiles.removeAll()
+        var items: [[String:String]] = []
+        for file in NSDocumentController.shared.recentDocumentURLs {
+            guard file.isFileURL, markdownExtensions.contains(file.pathExtension.lowercased()),
+                  files.isReadableFile(atPath:file.path) else { continue }
+            let id = UUID().uuidString
+            recentFiles[id] = file
+            items.append(["id":id, "name":file.lastPathComponent,
+                          "folder":file.deletingLastPathComponent().lastPathComponent])
+        }
+        send(["type":"recents","items":items])
+    }
+
+    private func clearRecents() {
+        let alert = NSAlert()
+        alert.messageText = "清除最近打开的记录？"
+        alert.informativeText = "只清除 Folio 的最近文稿列表，磁盘上的文件会保留。"
+        alert.addButton(withTitle:"清除记录").hasDestructiveAction = true
+        alert.addButton(withTitle:"取消").keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        NSDocumentController.shared.clearRecentDocuments(nil)
+        recentFiles.removeAll()
+        send(["type":"recents","items":[]])
+    }
+
+    private func openURL(_ url: URL, recent: Bool = false) {
+        guard ready else { pending = url; return }
         if current?.file == url.standardizedFileURL.resolvingSymlinksInPath() {
             window.makeKeyAndOrderFront(nil)
             return
@@ -196,7 +261,15 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             let next = try Manuscript(url:url)
             guard canLeave() else { return }
             if current?.file != next.file { show(next) }
-        } catch { self.error(error) }
+        } catch {
+            if recent {
+                sendRecents()
+                self.error(error as? UserIssue ?? UserIssue("无法打开这份文稿，请检查文件是否已移动或权限是否已更改。"))
+            } else {
+                if current == nil { showHome() }
+                self.error(error)
+            }
+        }
     }
 
     private func chooseFile() {
@@ -254,7 +327,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             window.isDocumentEdited = false
             window.title = doc.name
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
-            send(["type":"saved","name":doc.name])
+            send(["type":"saved","session":doc.sessionID,"name":doc.name,"markdown":doc.savedText])
             return true
         } catch {
             self.error(error)
@@ -262,17 +335,21 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
-    private func start() throws {
+    private func start() {
+        guard !ready else { return }
         ready = true
         if let doc = current { show(doc) }
         if let first = pending {
             pending = nil
             openURL(first)
+        } else if current == nil {
+            showHome()
         }
-        if current == nil {
-            do { show(try Manuscript(url:resources.appendingPathComponent("demo/海上观星.md"),sample:true)) }
-            catch { show(try Manuscript()); self.error(error) }
+        updates.onChange = { [weak self] in
+            guard let self else { return }
+            self.send(self.updates.message())
         }
+        updates.launch()
     }
 
     private func sendProof(_ job: Proof, page: Int, render: Bool) {
@@ -303,23 +380,73 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
               let kind = msg["type"] as? String else { return }
         let id = msg["id"] as? Int
         do {
-            if kind == "ready" { try start(); return }
-            guard let doc = current else { return }
+            if kind == "ready" { start(); return }
+            guard ready else { return }
             switch kind {
-            case "drag": window.startMoving()
-            case "open": chooseFile()
+            case "updatePanel":
+                updatePanelOpen = msg["open"] as? Bool ?? false
+                return
+            case "checkUpdates": updates.check(); return
+            case "updateAutomatic":
+                if let enabled = msg["enabled"] as? Bool { updates.setAutomatic(enabled) }
+                return
+            case "updateBeta":
+                if let enabled = msg["enabled"] as? Bool { updates.setBeta(enabled) }
+                return
+            case "updateReleases":
+                guard updates.failure != nil else { return }
+                if !NSWorkspace.shared.open(URL(string:"https://github.com/Chershi-319/Folio/releases")!) {
+                    send(["type":"updateOpenError"])
+                }
+                return
+            case "updateDownload":
+                guard let release = updates.available, release.tag == msg["tag"] as? String else {
+                    send(updates.message())
+                    return
+                }
+                // Only the selected release can be opened. No path or URL
+                // supplied by a document or by release notes is ever used.
+                if !NSWorkspace.shared.open(release.pageURL) {
+                    send(["type":"updateOpenError"])
+                }
+                return
+            case "drag": window.startMoving(); return
+            case "home": showHome(); return
+            case "open": chooseFile(); return
             case "new":
                 let blank = try Manuscript()
                 if canLeave() { show(blank) }
+                return
+            case "sample":
+                let sample = try Manuscript(url:resources.appendingPathComponent("demo/海上观星.md"),sample:true)
+                if canLeave() { show(sample) }
+                return
+            case "guide": showGuide(nil); return
+            case "about": NSApp.orderFrontStandardAboutPanel(nil); return
+            case "contact":
+                NSWorkspace.shared.open(URL(string:"https://github.com/Chershi-319/Folio/issues")!)
+                return
+            case "recents" where !hasDocument: sendRecents(); return
+            case "clearRecents" where !hasDocument: clearRecents(); return
+            case "openRecent" where !hasDocument:
+                guard let key = msg["id"] as? String, let url = recentFiles[key] else {
+                    sendRecents()
+                    throw UserIssue("最近打开的记录已更新，请重新选择。")
+                }
+                openURL(url,recent:true)
+                return
+            default: break
+            }
+            guard let doc = current else { return }
+            switch kind {
             case "change":
-                guard let text = msg["markdown"] as? String else { return }
+                guard msg["session"] as? String == doc.sessionID, let text = msg["markdown"] as? String else { return }
                 doc.markdown = text
-                doc.dirty = msg["dirty"] as? Bool ?? true
                 window.isDocumentEdited = doc.dirty
             case "save":
-                if let text = msg["markdown"] as? String, text != doc.markdown {
-                    doc.markdown = text; doc.dirty = true; window.isDocumentEdited = true
-                }
+                guard msg["session"] as? String == doc.sessionID, let text = msg["markdown"] as? String else { return }
+                doc.markdown = text
+                window.isDocumentEdited = doc.dirty
                 save(asCopy: msg["as"] as? Bool ?? false)
             case "link":
                 guard let href = msg["href"] as? String, let u = URL(string: href),

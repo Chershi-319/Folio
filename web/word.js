@@ -211,6 +211,16 @@ export function makeWord(pages, {paper='A4', size=12, margin=25, numbers=true} =
     files['word/footer1.xml'] = footer()
     footerRef = `<w:footerReference w:type="default" r:id="${rels.add('footer','footer1.xml')}"/>`
   }
+  // Resolve forward links before writing any runs. Keep heading text and
+  // Markdown fragments out of Word's bookmark names and relationship targets.
+  const bookmarks = new Map()
+  for (const page of pages) {
+    for (const {type, anchorId} of page) {
+      if (type !== 'heading' || !Number.isSafeInteger(anchorId) || anchorId <= 0 || bookmarks.has(anchorId)) continue
+      const id = bookmarks.size + 1
+      bookmarks.set(anchorId, {id, name:'FolioHeading' + id, placed:false})
+    }
+  }
   const media = new Map()
   let drawingId = 0
   function image({data, width, height, alt}) {
@@ -230,10 +240,13 @@ export function makeWord(pages, {paper='A4', size=12, margin=25, numbers=true} =
   }
   function inline(runs = [], header = false) {
     return runs.map(run => {
-      if (run.latex != null) return equation(run.latex, false)
-      if (run.type === 'image') return image(run)
       const props = []
-      const link = /^(https?:\/\/|mailto:)/i.test(run.href) && !/[\x00-\x20]/.test(run.href)
+      const bookmark = bookmarks.get(run.targetId)
+      let link = ''
+      if (bookmark) link = `w:anchor="${bookmark.name}"`
+      else if (run.targetId == null && /^(https?:\/\/|mailto:)/i.test(run.href) && !/[\x00-\x20]/.test(run.href)) {
+        link = `r:id="${rels.add('hyperlink', run.href)}"`
+      }
       if (run.code) props.push(font('PingFang SC','Menlo'))
       if (run.bold || header) props.push('<w:b/>')
       if (run.italic) props.push('<w:i/>')
@@ -241,8 +254,9 @@ export function makeWord(pages, {paper='A4', size=12, margin=25, numbers=true} =
       if (link) props.push('<w:color w:val="954803"/>')
       if (run.code) props.push(sizeTag(size - 1.5))
       if (link) props.push('<w:u w:val="single"/>')
-      const r = textRun(run.text, props.join(''))
-      return link ? `<w:hyperlink r:id="${rels.add('hyperlink', run.href)}">${r}</w:hyperlink>` : r
+      const r = run.latex != null ? equation(run.latex, false)
+        : run.type === 'image' ? image(run) : textRun(run.text, props.join(''))
+      return link ? `<w:hyperlink ${link}>${r}</w:hyperlink>` : r
     }).join('')
   }
 
@@ -279,7 +293,15 @@ export function makeWord(pages, {paper='A4', size=12, margin=25, numbers=true} =
       case 'heading': {
         const level = Math.min(6,Math.max(1,Math.round(block.level || 1)))
         const before = first ? 0 : (afterTable ? 17 : 10)
-        return p('Heading'+level, `<w:spacing w:before="${twips(before)}"/>`, inline(block.runs))
+        let content = inline(block.runs)
+        const bookmark = bookmarks.get(block.anchorId)
+        // Pagination can split one long heading into several blocks.
+        if (bookmark && !bookmark.placed) {
+          bookmark.placed = true
+          content = `<w:bookmarkStart w:id="${bookmark.id}" w:name="${bookmark.name}"/>` +
+            content + `<w:bookmarkEnd w:id="${bookmark.id}"/>`
+        }
+        return p('Heading'+level, `<w:spacing w:before="${twips(before)}"/>`, content)
       }
       case 'caption': return p('Caption','',inline(block.runs))
       case 'code': return p('SourceCode','<w:shd w:val="clear" w:fill="F4F3F0"/>',inline(block.runs))

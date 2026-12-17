@@ -72,4 +72,54 @@ assert.doesNotMatch(strFromU8(other['word/document.xml']),/footerReference/)
 assert.match(strFromU8(other['word/document.xml']),/<w:pgSz w:w="12240" w:h="15840"/)
 assert.match(strFromU8(other['word/document.xml']),/w:left="1701"/)
 assert.match(strFromU8(other['word/styles.xml']),/w:sz w:val="28"/)
-console.log('DOCX structure, math, local images, links, section geometry and page fields passed')
+
+// The same Unicode title can occur twice. Only the first fragment of a
+// paginated heading should define the bookmark, even for a forward link.
+const title = [{text:'观测与计算 🌙 <&>'}]
+const linked = unzipSync(makeWord([
+  [
+    {type:'heading',anchorId:17,runs:title},
+    {type:'paragraph',runs:[
+      {text:'跳到第二节',targetId:42,bold:true,italic:true},
+      {text:'附录',targetId:99,href:'https://example.invalid/missing'},
+      {text:'无效编号',targetId:'17'},
+      {text:'无法匹配',href:'#%E6%9C%AA'},
+      {text:'外链',href:'https://example.org/#section'}
+    ]},
+    {type:'table',rows:[
+      [[{text:'返回开头',targetId:17}]],
+      [[{text:'跳至第二节',targetId:42,code:true}]]
+    ]}
+  ],
+  [{type:'heading',anchorId:42,runs:title}],
+  [
+    {type:'heading',anchorId:42,runs:[{text:'续行'}]},
+    {type:'heading',anchorId:'17',runs:[{text:'非数值'}]},
+    {type:'paragraph',runs:[{text:'回到第一节',targetId:17}]}
+  ]
+]))
+const doc = strFromU8(linked['word/document.xml'])
+const rels = strFromU8(linked['word/_rels/document.xml.rels'])
+assert.equal(doc.match(/<w:pageBreakBefore\/>/g).length,2)
+assert.equal(doc.match(/<w:bookmarkStart /g).length,2)
+assert.equal(doc.match(/<w:bookmarkEnd /g).length,2)
+const marks = [...doc.matchAll(/<w:bookmarkStart w:id="(\d+)" w:name="([^"]+)"\/>(.*?)<w:bookmarkEnd w:id="\1"\/>/g)]
+assert.equal(marks.length,2)
+for(const [,,name,content] of marks){
+  assert.match(name,/^[A-Za-z][A-Za-z0-9_]{0,39}$/)
+  assert.match(content,/观测与计算 🌙 &lt;&amp;&gt;/)
+}
+assert.notEqual(marks[0][1],marks[1][1])
+const [a,b] = marks.map(m=>m[2])
+assert.notEqual(a,b)
+const links = [...doc.matchAll(/<w:hyperlink w:anchor="([^"]+)">(.*?)<\/w:hyperlink>/g)]
+assert.deepEqual(links.map(m=>m[1]),[b,a,b,a])
+assert.match(links[0][2],/<w:b\/><w:i\/><w:color w:val="954803"\/><w:u w:val="single"\/>/)
+assert.match(links[1][2],/<w:b\/>.*返回开头/)
+assert.match(links[2][2],/Menlo.*跳至第二节/)
+assert.match(doc,/附录.*无效编号.*无法匹配/)
+assert.equal(doc.match(/<w:hyperlink r:id=/g).length,1)
+assert.equal(rels.match(/TargetMode="External"/g).length,1)
+assert.match(rels,/Target="https:\/\/example.org\/#section"/)
+assert.doesNotMatch(doc + rels,/example\.invalid|#%E6%9C%AA/)
+console.log('DOCX structure, math, local images, links, bookmarks, section geometry and page fields passed')

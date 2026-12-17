@@ -12,7 +12,7 @@ function packageRoot(file) {
 }
 
 // The KaTeX program and its fonts have different licenses. Read the font
-// authors and reserved font names from the actual bundled TTF name records.
+// authors and reserved names from the matching upstream TTF name records.
 async function fontNotice(file) {
   const data = await readFile(file)
   const u16 = i => data.readUInt16BE(i)
@@ -63,12 +63,12 @@ export async function notices(metafile) {
     rows.push('| [' + name + '](' + url + ') | ' + version + ' | ' + label + ' | ' + group.index + ' |')
   }
   const fontFiles = [...inputs].filter(f => /\.(ttf|woff2?)$/i.test(f)).sort()
-  const ttfFiles = fontFiles.filter(f => f.endsWith('.ttf'))
-  const stems = new Set(ttfFiles.map(f => f.slice(0,-4)))
+  if (!fontFiles.length) throw new Error('No math fonts in the application')
   for (const font of fontFiles) {
-    if (!basename(font).startsWith('KaTeX_') || !stems.has(font.replace(/\.[^.]+$/, '')))
-      throw new Error('Unreviewed font family or missing TTF notices for ' + font)
+    if (!basename(font).startsWith('KaTeX_') || !font.endsWith('.woff2'))
+      throw new Error('Unexpected font in the application: ' + font)
   }
+  const ttfFiles = fontFiles.map(f => f.replace(/\.woff2$/, '.ttf'))
   const headers = [...new Set(await Promise.all(ttfFiles.map(fontNotice)))]
   const markdown = [
     '# Folio 第三方组件与许可证', '',
@@ -82,7 +82,7 @@ export async function notices(metafile) {
   if (headers.length) {
     const ofl = await readFile(new URL('./OFL.txt', import.meta.url), 'utf8')
     markdown.push('', '## KaTeX 数学字体', '',
-      'KaTeX 代码采用 MIT 许可证。随包分发的数学字体采用 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/)。下列版权和保留字体名称来自同名字体的 TrueType 元数据，涵盖打包的 TTF、WOFF 和 WOFF2 格式。',
+      'KaTeX 代码采用 MIT 许可证。随包分发的 WOFF2 数学字体采用 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/)。下列版权和保留字体名称来自同一版本同名字体的 TrueType 元数据。',
       '', '```text', headers.join('\n\n'), '', ofl.trimEnd(), '```')
   }
   markdown.push('', '## 组件授权原文')

@@ -7,14 +7,18 @@ import { zipSync } from 'fflate'
 const files = [
   '.gitignore', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md',
   'package.json', 'package-lock.json',
-  'docs/editor.png', 'docs/guide.md', 'docs/releasing.md',
-  'examples/sea.png', 'examples/海上观星.md',
+  'docs/home.png', 'docs/editor.png', 'docs/guide.md', 'docs/releasing.md',
+  'examples/sea.jpg', 'examples/海上观星.md',
   'native/Document.swift', 'native/Export.swift', 'native/Menu.swift', 'native/main.swift',
-  'tests/macos.sh', 'tests/print.mjs', 'tests/rich.mjs', 'tests/ui.mjs', 'tests/word.mjs',
+  'native/Release.swift', 'native/ReleaseFeed.swift', 'native/UpdateChecker.swift',
+  'tests/macos.sh', 'tests/anchors.mjs', 'tests/print.mjs', 'tests/rich.mjs', 'tests/ui.mjs', 'tests/word.mjs',
+  'tests/updates.sh', 'tests/releases.swift', 'tests/feed.swift', 'tests/updates.swift',
   'tools/Info.plist', 'tools/OFL.txt', 'tools/archive.sh', 'tools/build.mjs',
   'tools/build.sh', 'tools/icon.swift', 'tools/notices.mjs', 'tools/release.sh', 'tools/source.mjs',
+  'web/anchors.js', 'web/folio.png', 'web/home.css', 'web/home.js',
+  'web/updates.css', 'web/updates.js',
   'web/index.html', 'web/main.js', 'web/preview.js', 'web/print.css', 'web/print.html',
-  'web/print.js', 'web/proof.js', 'web/rich.js', 'web/source.js', 'web/style.css', 'web/word.js',
+  'web/print.js', 'web/proof.js', 'web/rich.js', 'web/runtime.js', 'web/source.js', 'web/style.css', 'web/word.js',
 ]
 
 const root = fileURLToPath(new URL('../', import.meta.url))

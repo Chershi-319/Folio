@@ -1,14 +1,15 @@
 {
   "name": "folio",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Folio · 本地 Markdown 阅读与写作",
   "type": "module",
   "scripts": {
     "web": "node tools/build.mjs",
     "build": "bash tools/build.sh",
-    "test": "node tests/ui.mjs && node tests/rich.mjs && node tests/word.mjs && node tests/print.mjs",
-    "test:mac": "bash tests/macos.sh",
+    "test": "node tests/ui.mjs && node tests/anchors.mjs && node tests/rich.mjs && node tests/word.mjs && node tests/print.mjs",
+    "test:mac": "bash tests/updates.sh && bash tests/macos.sh",
+    "test:updates": "bash tests/updates.sh",
     "release": "bash tools/release.sh",
     "source": "node tools/source.mjs"
   },

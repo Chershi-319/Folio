@@ -72,13 +72,18 @@ func imageData(_ src: String, base: URL, forPrint: Bool = false) -> String {
 }
 
 final class Manuscript {
+    private static let byteLimit = 8 * 1_048_576
+    let sessionID = UUID().uuidString
     private(set) var base = scratch.appendingPathComponent(UUID().uuidString, isDirectory: true)
     private(set) var file: URL?
     private(set) var demo = false
     private(set) var original: Data?
     var name: String { file?.lastPathComponent ?? (demo ? "海上观星.md" : "未命名.md") }
     var markdown = ""
-    var dirty = false
+    // Compare with the snapshot written to disk, even when an edit arrives
+    // before WebKit has processed the preceding save acknowledgement.
+    private(set) var savedText = ""
+    var dirty: Bool { !markdown.utf8.elementsEqual(savedText.utf8) }
     private var usesCRLF = false
     private var hasBOM = false
 
@@ -87,19 +92,22 @@ final class Manuscript {
             guard markdownExtensions.contains(url.pathExtension.lowercased()) else {
                 throw UserIssue("请选择 Markdown 文件（.md 或 .markdown）。")
             }
-            let data = try content(of: url, limit: 8 * 1_048_576)
-            guard var text = String(data: data, encoding: .utf8), !text.contains("\0") else {
+            let data = try content(of: url, limit: Self.byteLimit)
+            // Inspect the bytes first. Foundation may consume the UTF-8 BOM.
+            hasBOM = data.starts(with:[0xef,0xbb,0xbf])
+            let bytes = data.dropFirst(hasBOM ? 3 : 0)
+            let text = String(decoding:bytes, as:UTF8.self)
+            guard text.utf8.elementsEqual(bytes), !text.utf8.contains(0) else {
                 throw UserIssue("请先将此文件另存为 UTF-8 编码的 Markdown 文本。")
             }
-            hasBOM = text.first == "\u{feff}"
-            if hasBOM { text.removeFirst() }
             usesCRLF = text.contains("\r\n")
             markdown = text.replacingOccurrences(of: "\r\n", with: "\n")
+            savedText = markdown
             if sample {
                 demo = true
                 try ensureDirectory(base)
-                try files.copyItem(at: url.deletingLastPathComponent().appendingPathComponent("sea.png"),
-                                   to: base.appendingPathComponent("sea.png"))
+                try files.copyItem(at: url.deletingLastPathComponent().appendingPathComponent("sea.jpg"),
+                                   to: base.appendingPathComponent("sea.jpg"))
             } else {
                 file = url
                 original = data
@@ -131,15 +139,43 @@ final class Manuscript {
         return relative
     }
 
+    // The final ')' closes the Markdown link. Balanced parentheses in the
+    // filename, such as chart%20(1).png, belong to the path itself.
+    private func imagePath(_ tail: Substring) -> String {
+        let quoted = tail.first == "<"
+        var path = "", depth = 0, escaped = false
+        for ch in tail.dropFirst(quoted ? 1 : 0) {
+            if ch.isNewline { break }
+            // Limit malformed destinations, allowing for percent encoding.
+            if path.utf8.count > 3 * Int(PATH_MAX) { return "" }
+            if escaped {
+                if !ch.isASCII || !(ch.isPunctuation || ch.isSymbol) { path.append("\\") }
+                escaped = false
+            } else if ch == "\\" {
+                escaped = true
+                continue
+            } else if quoted {
+                if ch == ">" { break }
+            } else if ch.isWhitespace { break }
+            else if ch == "(" { depth += 1 }
+            else if ch == ")" {
+                if depth == 0 { break }
+                depth -= 1
+            }
+            path.append(ch)
+        }
+        return path
+    }
+
     private func carryImages(to directory: URL) throws -> [URL] {
         if directory.standardizedFileURL.resolvingSymlinksInPath() == base.standardizedFileURL.resolvingSymlinksInPath() { return [] }
-        let pattern = #"(?m)(?:!\[[^\]\n]*\]\(\s*|^\s{0,3}\[[^\]\n]+\]:\s*)(?:<([^>\n]+)>|([^\s\)]+))"#
+        let pattern = #"(?m)(?:!\[[^\]\n]*\]\(\s*|^\s{0,3}\[[^\]\n]+\]:\s*)"#
         let regex = try NSRegularExpression(pattern: pattern)
-        let text = markdown as NSString
         var seen = Set<URL>(), copied: [URL] = []
         do {
-            for match in regex.matches(in: markdown, range: NSRange(location: 0, length: text.length)) {
-                let raw = text.substring(with: match.range(at: match.range(at: 1).location == NSNotFound ? 2 : 1))
+            for match in regex.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown)) {
+                guard let range = Range(match.range, in:markdown) else { continue }
+                let raw = imagePath(markdown[range.upperBound...])
                 guard let source = assetURL(raw, in: base), seen.insert(source).inserted,
                       files.fileExists(atPath: source.path) else { continue }
                 guard let output = assetURL(raw, in: directory) else { throw UserIssue("无法将图片安全地复制到目标目录，请改选其他位置。") }
@@ -161,9 +197,26 @@ final class Manuscript {
         }
     }
 
+    private func encoded() throws -> Data {
+        guard !markdown.utf8.contains(0) else {
+            throw UserIssue("文稿中含有空字符（NUL），请移除后再保存。")
+        }
+        let text = (hasBOM ? "\u{feff}" : "") + markdown
+        // A save or Save As without edits must preserve mixed LF/CRLF files.
+        if usesCRLF, !dirty, let original,
+           String(decoding:original, as:UTF8.self).replacingOccurrences(of:"\r\n", with:"\n").utf8.elementsEqual(text.utf8) {
+            return original
+        }
+        let formatted = usesCRLF ? text.replacingOccurrences(of: "\n", with: "\r\n") : text
+        guard formatted.utf8.count <= Self.byteLimit else {
+            throw UserIssue("文稿保存后会超过 8 MB，请拆分文稿再保存。")
+        }
+        return Data(formatted.utf8)
+    }
+
     func write(_ url: URL) throws {
-        let formatted = usesCRLF ? markdown.replacingOccurrences(of: "\n", with: "\r\n") : markdown
-        let data = Data(((hasBOM ? "\u{feff}" : "") + formatted).utf8)
+        // Validate before copying images or overwriting a file we cannot reopen.
+        let data = try encoded()
         let directory = url.deletingLastPathComponent()
         let copied = try carryImages(to: directory)
         do {
@@ -175,7 +228,7 @@ final class Manuscript {
         original = data
         base = directory
         file = url
-        dirty = false
+        savedText = markdown
         demo = false
     }
 }

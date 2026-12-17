@@ -1,16 +1,18 @@
-import 'katex/dist/katex.min.css'
 import './style.css'
 import katex from 'katex'
-import {createElement,PanelLeft,ChevronDown,Search,Share,List,ListOrdered,Link,Image,Table,Pi,
+import {createElement,PanelLeft,ChevronDown,Search,Share,List,ListOrdered,Link,Image,Table,Pi,House,History,FileText,BookOpen,Mail,Info,ExternalLink,
   FilePlus2,FolderOpen,Save,Files,Rows3,Columns3,ArrowUp,ArrowDown,X,ChevronLeft,ChevronRight,Minus,Plus,Expand,Check} from 'lucide'
 import {createRich} from './rich.js'
 import {createSource} from './source.js'
 import {renderMarkdown} from './preview.js'
 import {createProof} from './proof.js'
+import {createHome} from './home.js'
+import {createUpdates} from './updates.js'
+import {anchorIndex,headingText} from './anchors.js'
 
 const $=id=>document.getElementById(id)
 const all=selector=>[...document.querySelectorAll(selector)]
-const icons={PanelLeft,ChevronDown,Search,Share,List,ListOrdered,Link,Image,Table,Pi,
+const icons={PanelLeft,ChevronDown,Search,Share,List,ListOrdered,Link,Image,Table,Pi,House,History,FileText,BookOpen,Mail,Info,ExternalLink,
   FilePlus2,FolderOpen,Save,Files,Rows3,Columns3,ArrowUp,ArrowDown,X,ChevronLeft,ChevronRight,Minus,Plus,Expand}
 for(const el of all('[data-icon]')){
   const svg=createElement(icons[el.dataset.icon])
@@ -25,7 +27,10 @@ function toast(text){
   toastTimer=setTimeout(()=>$('toast').hidden=true,3000)
 }
 const proof=createProof(send,toast)
+const home=createHome(send)
+const updates=createUpdates(send)
 let mode='edit',md='',original='',demo=false,zoom=100,opened=false,activePopup,activeTrigger
+let session,untitled=false
 let lastPreview=null,lastRich=null,lastSource=null,focusBlock=0,focusOffset=0
 const assets=new Map()
 const rich=createRich($('rich'),{
@@ -34,7 +39,7 @@ const rich=createRich($('rich'),{
   onSelection: queueFormat,
   onMathEdit:(latex,display,apply)=>entry('math',latex,apply,display)
 })
-const source=createSource($('source'),text=>{lastSource=text;change(text)},queueFormat)
+const source=createSource($('source'),text=>{lastSource=text;change(text)},queueFormat,jumpTo)
 const editor=rich.editor, code=source.view
 const buttons=all('#tools button')
 const escText=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
@@ -63,7 +68,7 @@ function refreshPreview(){
 }
 function updateStatus() {
   const dirty=md!==original
-  $('save').textContent=dirty?'未保存':demo?'示例文稿':$('name').textContent==='未命名.md'?'另存为…':'已保存'
+  $('save').textContent=dirty?'未保存':demo?'示例文稿':untitled?'另存为…':'已保存'
   $('save').classList.toggle('dirty',dirty)
   const plain=md.replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]*)\]\([^)]+\)/g,'$1')
   const words=plain.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[a-zA-ZÀ-ž\d]+(?:['’-][a-zA-Z\d]+)*/gu)
@@ -72,7 +77,7 @@ function updateStatus() {
 function change(value) {
   if(!opened)return
   md=value
-  send('change',{markdown:md,dirty:md!==original})
+  send('change',{session,markdown:md})
   updateStatus()
   if(mode==='split'){
     clearTimeout(previewTimer)
@@ -127,6 +132,7 @@ function locateRich(index,offset=0){
 }
 function moveTo(target,reset=false) {
   if(mode===target && !reset)return
+  forgetJumps()
   closePopup()
   let percent=reset?0:fraction(scrollBox())
   const previous=mode
@@ -184,15 +190,90 @@ $('previewScroll').onscroll=()=>{
   updateProgress()
 }
 $('editorScroll').onscroll=updateProgress
+
+// Resolve from the current render, so changing a title never leaves a stale
+// destination. Heading IDs and duplicated-title suffixes are document-local.
+const jumpHistory=[]
+let flash
+function forgetJumps(){
+  jumpHistory.length=0
+  $('jumpBack').hidden=true
+  flash?.cancel()
+}
+function destinationList(){
+  if(mode!=='edit')refreshPreview()
+  const host=mode==='edit'?editor.view.dom:$('preview')
+  const nodes=[...host.querySelectorAll('h1,h2,h3,h4,h5,h6')]
+  const titles=nodes.map(headingText)
+  return {nodes,titles,...anchorIndex(titles)}
+}
+function separateScroll(){
+  // CodeMirror measures wrapped lines asynchronously. Don't let either
+  // scroll event replace an exact heading position with a percentage.
+  clearTimeout(scrollEnd)
+  scrollDriver='anchor'
+  scrollEnd=setTimeout(()=>scrollDriver='',260)
+}
+function goToHeading(el){
+  closePopup()
+  const step={top:scrollBox().scrollTop,focusBlock,focusOffset}
+  if(mode==='split'){
+    const {from,to}=source.current()
+    Object.assign(step,{leftTop:code.scrollDOM.scrollTop,from,to})
+    separateScroll()
+    source.jumpToLine(Number(el.dataset.line)||1)
+  }else if(mode==='edit'){
+    step.caret=editor.state.selection.from
+    editor.commands.setTextSelection(editor.view.posAtDOM(el,0))
+  }
+  jumpHistory.push(step)
+  if(jumpHistory.length>40)jumpHistory.shift()
+  $('jumpBack').hidden=false
+  focusBlock=Math.max(0,blocks().indexOf(el));focusOffset=0
+  el.scrollIntoView({block:'start'})
+  flash?.cancel()
+  flash=el.animate([{backgroundColor:'#ffb96155'},{backgroundColor:'transparent'}],
+    {duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:1150,easing:'ease-out'})
+  updateProgress()
+}
+function jumpTo(href){
+  if(!opened || !href?.startsWith('#'))return
+  const {nodes,find}=destinationList()
+  const el=nodes[find(href)]
+  if(el)goToHeading(el)
+  else toast('未找到对应的文内标题，请检查链接或标题名称')
+}
+function backToOrigin(){
+  const step=jumpHistory.pop()
+  if(!step)return
+  flash?.cancel()
+  // Reading has no live caret. Restore its logical position too, otherwise
+  // switching to an editor would insert text in the section we just left.
+  focusBlock=step.focusBlock
+  focusOffset=step.focusOffset
+  if(mode==='split'){
+    separateScroll()
+    source.select(step.from,step.to,false)
+    code.scrollDOM.scrollTop=step.leftTop
+  }else if(mode==='edit')editor.commands.setTextSelection(Math.min(step.caret,editor.state.doc.content.size))
+  scrollBox().scrollTop=step.top
+  $('jumpBack').hidden=!jumpHistory.length
+  updateProgress()
+}
+$('jumpBack').onclick=backToOrigin
+$('rich').addEventListener('click',e=>{
+  const link=e.target.closest('a[href^="#"]')
+  if(!link||e.button!==0||e.shiftKey||!editor.state.selection.empty)return
+  e.preventDefault()
+  jumpTo(link.getAttribute('href'))
+},true)
 $('preview').onclick=e=>{
   const link=e.target.closest('a')
   if(link){
     e.preventDefault()
     const href=link.getAttribute('href')||''
-    if(href.startsWith('#')){
-      const target=all('#preview :is(h1,h2,h3,h4,h5,h6)').find(h=>encodeURIComponent(h.textContent.toLowerCase().replace(/\s/g,'-'))===href.slice(1))
-      if(target)target.scrollIntoView()
-    }else if(/^https?:\/\//i.test(href))send('link',{href})
+    if(href.startsWith('#'))jumpTo(href)
+    else if(/^https?:\/\//i.test(href))send('link',{href})
     else toast('仅支持打开网页链接')
     return
   }
@@ -214,12 +295,7 @@ function outline(){
     btn.textContent=el.textContent||'无标题'
     btn.title=btn.textContent
     btn.style.setProperty('--level',+el.tagName[1]-minLevel)
-    btn.onclick=()=>{
-      el.scrollIntoView({block:'start'})
-      focusBlock=blocks().indexOf(el);focusOffset=0
-      if(mode==='split') source.lineSelect(+el.dataset.line)
-      if(mode==='edit') locateRich(focusBlock)
-    }
+    btn.onclick=()=>goToHeading(el)
     toc.append(btn)
   })
   updateProgress()
@@ -304,11 +380,30 @@ function entry(kind,value,apply,display=true){
   $('unlink').onclick=()=>{dialog.close();apply('')}
   $('linkText').value=''
   field.rows=math?3:1
-  field.placeholder=math?'输入 LaTeX，例如 E = mc^2':'https://'
+  field.placeholder=math?'输入 LaTeX，例如 E = mc^2':'https:// 或 #文内标题'
   field.setAttribute('aria-label',math?'LaTeX 公式':'链接地址')
   field.value=value||''
+  const picker=$('targetHeading')
+  picker.replaceChildren(new Option('选择要跳转的章节…',''))
+  const targets=math?null:destinationList()
+  $('targetWrap').hidden=!targets?.nodes.length
+  let suggested=''
+  targets?.titles.forEach((title,i)=>{
+    const prefix='　'.repeat(+targets.nodes[i].tagName[1]-1)
+    picker.add(new Option(prefix+(title||'无标题'),'#'+targets.slugs[i]))
+  })
+  picker.onchange=()=>{
+    field.value=picker.value
+    field.setCustomValidity('')
+    const label=$('linkText')
+    if(!label.value || label.value===suggested){
+      suggested=targets.titles[picker.selectedIndex-1]||''
+      if(!$('labelWrap').hidden)label.value=suggested
+    }
+  }
   const render=()=>{
     field.setCustomValidity('')
+    if(!math)picker.selectedIndex=1+targets.find(field.value.trim())
     if(math&&field.value.trim())katex.render(field.value.trim(),$('mathPreview'),{throwOnError:false,trust:false,displayMode:display,maxExpand:1000,maxSize:50})
     else $('mathPreview').replaceChildren()
   }
@@ -322,7 +417,7 @@ function entry(kind,value,apply,display=true){
   $('entryForm').onsubmit=e=>{
     e.preventDefault()
     const input=field.value.trim()
-    if(!input||(!math&&/^(?!https?:|mailto:|tel:)[a-z][\w+.-]*:/i.test(input))){
+    if(!input||(!math&&(/[\r\n]/.test(input)||/^(?!https?:|mailto:|tel:)[a-z][\w+.-]*:/i.test(input)))){
       field.setCustomValidity('请输入有效的内容');field.reportValidity();return
     }
     dialog.close()
@@ -336,7 +431,11 @@ function tool(name,val,button){
   if(mode==='read')return
   if(name==='image')return send('image')
   if(name==='link'){
-    const href=mode==='edit'?editor.getAttributes('link').href:''
+    if(mode==='split'){
+      const current=source.selectedLink()
+      return entry(name,current?.href,current?.apply)
+    }
+    const href=editor.getAttributes('link').href
     return entry(name,href,href?v=>invoke('link',v):null)
   }
   if(name==='math')return entry(name,selection())
@@ -414,16 +513,26 @@ function openFind(){
   $('query').focus();$('query').select()
   find()
 }
+function finishFind(){
+  closePopup()
+  if(mode==='split')code.focus()
+  else if(mode==='edit')editor.view.focus()
+}
 $('query').oninput=find
 $('query').onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();selectHit(e.shiftKey?-1:1)}
 }
 $('previous').onclick=()=>selectHit(-1)
 $('next').onclick=()=>selectHit(1)
-$('finishFind').onclick=closePopup
-$('findBtn').onclick=()=>activePopup===$('finder')?closePopup():openFind()
+$('finishFind').onclick=finishFind
+$('findBtn').onclick=()=>activePopup===$('finder')?finishFind():openFind()
 
 function action(name){
+  if(updates.open)return
+  if(!opened){
+    if(['open','new'].includes(name))send(name)
+    return
+  }
   if(['undo','redo'].includes(name)&&document.activeElement.matches('input, textarea')){
     document.execCommand(name);return
   }
@@ -435,8 +544,8 @@ function action(name){
   }
   if(name!=='find')closePopup()
   if(['read','edit','split'].includes(name))moveTo(name)
-  else if(['open','new'].includes(name))send(name)
-  else if(['save','saveAs'].includes(name))send('save',{markdown:md,as:name==='saveAs'})
+  else if(['open','new','home'].includes(name))send(name)
+  else if(['save','saveAs'].includes(name))send('save',{session,markdown:md,as:name==='saveAs'})
   else if(name==='export'){
     document.activeElement?.blur()
     proof.show($('name').textContent,md)
@@ -448,40 +557,82 @@ for(const btn of all('nav [data-mode]'))btn.onclick=()=>action(btn.dataset.mode)
 $('save').onclick=()=>action('save')
 $('exportBtn').onclick=()=>action('export')
 document.addEventListener('keydown',e=>{
-  if(e.isComposing||$('entry').open)return
+  if(e.isComposing||$('entry').open||updates.open)return
   if(e.key==='Escape'){
-    if(proof.open)proof.close()
+    if(!opened)home.escape()
+    else if(proof.open)proof.close()
+    else if(activePopup===$('finder'))finishFind()
     else if(activePopup)closePopup()
     return
   }
   if(!e.metaKey&&!e.ctrlKey)return
   const key=e.key.toLowerCase()
-  if(['-','=','+','0'].includes(key)&&!proof.open){
+  if(opened && !proof.open && key==='[' && jumpHistory.length){
+    e.preventDefault();backToOrigin();return
+  }
+  if(opened&&['-','=','+','0'].includes(key)&&!proof.open){
     e.preventDefault();applyZoom(key==='0'?100:zoom+(key==='-'?-10:10));return
   }
   const name={'1':'read','2':'edit','3':'split',k:'link',e:'export',s:e.shiftKey?'saveAs':'save',n:'new',o:'open',f:'find',i:'italic',b:'bold'}[key]
   if(name){e.preventDefault();action(name)}
 },true)
+// Only switch screens after the native document controller accepts the action.
+// A cancelled save/close must leave the live editor, cursor and undo intact.
+function resetDocument(homeScreen){
+  const wasOpen=opened
+  updates.close()
+  opened=false
+  if(proof.open)proof.close()
+  if($('entry').open)$('entry').close()
+  closePopup()
+  document.activeElement?.blur()
+  for(const timer of [toastTimer,previewTimer,tocTimer,scrollEnd])clearTimeout(timer)
+  $('toast').hidden=true
+  $('toast').textContent=''
+  $('query').value=''
+  hits=[];headings=[];scrollDriver=''
+  assets.clear()
+  lastRich=lastSource=lastPreview=null
+  focusBlock=focusOffset=0
+  $('preview').replaceChildren()
+  $('toc').replaceChildren()
+  for(const id of ['header','main','status'])$(id).hidden=homeScreen
+  if(wasOpen)source.set('')
+  if(homeScreen){
+    if(wasOpen)rich.set('')
+    md=original='';demo=false
+    $('name').textContent=''
+    $('outline').hidden=true
+    $('toggleOutline').setAttribute('aria-expanded','false')
+    $('toggleOutline').title='显示文档大纲'
+    document.body.dataset.mode='home'
+  }
+}
 window.receive=msg=>{
-  if(msg.type==='file'){
-    opened=false
-    if(proof.open)proof.close()
-    if($('entry').open)$('entry').close()
-    closePopup();assets.clear()
-    clearTimeout(previewTimer)
+  if(msg.type==='updateState')updates.render(msg)
+  else if(msg.type==='showUpdates'){closePopup();updates.show()}
+  else if(msg.type==='closeUpdates')updates.close()
+  else if(msg.type==='updateOpenError')updates.openError()
+  else if(msg.type==='home'){
+    resetDocument(true)
+    home.show(msg.version)
+  }else if(msg.type==='recents'){
+    home.renderRecents(msg.items)
+  }else if(msg.type==='file'){
+    home.hide()
+    resetDocument(false)
     $('name').textContent=msg.name
-    $('query').value=''
-    demo=!!msg.demo;md=msg.markdown;original=msg.dirty?null:md
-    lastRich=lastSource=lastPreview=null
-    focusBlock=focusOffset=0
-    $('preview').replaceChildren()
+    session=msg.session;untitled=!!msg.untitled
+    demo=!!msg.demo;md=msg.markdown;original=msg.savedText??md
     moveTo('edit',true)
     opened=true;updateStatus()
     if(!md)editor.view.focus()
   } else if(msg.type==='action')action(msg.name)
   else if(msg.type==='saved'){
-    original=md;demo=false
-    $('name').textContent=msg.name;updateStatus();toast('已保存 '+msg.name)
+    if(!opened || session!==msg.session)return
+    original=msg.markdown;demo=false;untitled=false
+    $('name').textContent=msg.name;updateStatus()
+    toast(md===original?'已保存 '+msg.name:'已保存上次修改，仍有新内容未保存')
   } else if(msg.type==='asset')setAsset(msg.src,msg.data)
   else if(msg.type==='insertImage')invoke('image',{src:msg.src,alt:msg.alt})
   else if(msg.type==='error'&&msg.id==null)toast(msg.message)

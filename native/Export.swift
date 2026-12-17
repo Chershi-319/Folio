@@ -71,6 +71,66 @@ private final class PrintView: NSObject, WKNavigationDelegate {
     }
 }
 
+/// WebKit renders each sheet in isolation. Resolve references only after every
+/// page has joined the final PDF, including links to headings on later pages.
+private struct PrintLinks {
+    private var targets: [Int:(page:Int,point:CGPoint)] = [:]
+    private var sources: [Int:[(id:Int,rect:CGRect)]] = [:]
+
+    mutating func record(_ result: Any?, index: Int, page: PDFPage, sheet: CGSize) {
+        guard let layout = result as? Message, page.rotation == 0 else { return }
+        let box = page.bounds(for:.mediaBox)
+        guard box.width.isFinite, box.height.isFinite, !box.isEmpty else { return }
+        // CSS starts at the top left, PDF at the bottom left. WebKit rounds
+        // fractional A4 paper sizes to whole points without scaling the text.
+        let sx = abs(box.width - sheet.width) < 1 ? 1 : box.width / sheet.width
+        let sy = abs(box.height - sheet.height) < 1 ? 1 : box.height / sheet.height
+        for item in layout["targets"] as? [Message] ?? [] {
+            guard let id = item["id"] as? Int, id > 0, targets[id] == nil,
+                  let y = item["y"] as? Double, y >= 0, y < sheet.height else { continue }
+            let top = box.maxY - y * sy
+            guard top >= box.minY else { continue }
+            targets[id] = (index, CGPoint(x:box.minX,y:top))
+        }
+        for item in layout["links"] as? [Message] ?? [] {
+            guard let id = item["id"] as? Int, id > 0,
+                  let x = item["x"] as? Double, let y = item["y"] as? Double,
+                  let w = item["w"] as? Double, let h = item["h"] as? Double,
+                  x >= 0, y >= 0, w > 0, h > 0, x + w <= sheet.width, y + h <= sheet.height
+            else { continue }
+            let rect = CGRect(x:box.minX + x * sx, y:box.maxY - (y + h) * sy, width:w * sx, height:h * sy)
+            guard !rect.isEmpty, box.contains(rect) else { continue }
+            sources[index,default:[]].append((id,rect))
+        }
+    }
+
+    func install(in pdf: PDFDocument) throws {
+        let border = PDFBorder()
+        border.lineWidth = 0
+        for (index, links) in sources {
+            try Task.checkCancellation()
+            guard let page = pdf.page(at:index) else { continue }
+            var used = Set<NSValue>()
+            for existing in page.annotations where existing.type == "Link" {
+                if existing.url?.isFileURL == true {
+                    page.removeAnnotation(existing)
+                } else {
+                    used.insert(NSValue(rect:existing.bounds))
+                }
+            }
+            // Wrapped labels need one annotation per distinct line rectangle.
+            for link in links {
+                guard let target = targets[link.id], let destination = pdf.page(at:target.page),
+                      used.insert(NSValue(rect:link.rect)).inserted else { continue }
+                let annotation = PDFAnnotation(bounds:link.rect,forType:.link,withProperties:nil)
+                annotation.border = border
+                annotation.action = PDFActionGoTo(destination:PDFDestination(page:destination,at:target.point))
+                page.addAnnotation(annotation)
+            }
+        }
+    }
+}
+
 /// One immutable pair. Preview and export use exactly the same PDF bytes.
 final class Proof {
     let id: Int
@@ -107,22 +167,27 @@ final class Proof {
                 arguments:["raw":markdown,"settings":settings],in:nil,contentWorld:.page)
             guard let data = result as? Message, let count = data["count"] as? Int, count > 0,
                   let width = data["w"] as? Double, let height = data["h"] as? Double,
+                  width.isFinite, height.isFinite, width > 0, height > 0,
                   let encoded = data["docx"] as? String, let bytes = Data(base64Encoded:encoded),
                   bytes.starts(with:[0x50,0x4b]) else { throw UserIssue("未能完整生成 Word 文件。") }
             try bytes.write(to:folder.appendingPathComponent("document.docx"),options:.atomic)
             let pdf = PDFDocument()
+            var links = PrintLinks()
             let config = WKPDFConfiguration()
-            config.rect = CGRect(x:0,y:0,width:width,height:height)
+            let sheet = CGSize(width:width,height:height)
+            config.rect = CGRect(origin:.zero,size:sheet)
             for index in 0..<count {
                 try Task.checkCancellation()
-                _ = try await view.callAsyncJavaScript("return await window.showPrintPage(index)",
+                let layout = try await view.callAsyncJavaScript("return await window.showPrintPage(index)",
                      arguments:["index":index],in:nil,contentWorld:.page)
                 let buffer = try await view.pdf(configuration:config)
                 guard let part=PDFDocument(data:buffer), let page=part.page(at:0) else {
                     throw UserIssue("第 \(index+1) 页未能生成，请重试。")
                 }
                 pdf.insert(page,at:index)
+                links.record(layout,index:index,page:page,sheet:sheet)
             }
+            try links.install(in:pdf)
             guard pdf.pageCount == count, pdf.write(to:folder.appendingPathComponent("document.pdf")) else {
                 throw UserIssue("无法生成完整的 PDF。")
             }

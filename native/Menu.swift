@@ -1,7 +1,21 @@
 import AppKit
 import WebKit
 
-extension Application {
+extension Application: NSMenuItemValidation {
+    @objc func showUpdateSettings(_ sender:NSMenuItem) {
+        window.makeKeyAndOrderFront(nil)
+        if sender.representedObject as? String == "check" { updates.check() }
+        send(updates.message())
+        send(["type":"showUpdates"])
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard item.action == #selector(dispatchMenu(_:)), let key = item.representedObject as? String else {
+            return true
+        }
+        return key == "new" || key == "open" || hasDocument
+    }
+
     @objc func showGuide(_ sender: Any?) {
         if let existing = helpWindow { existing.makeKeyAndOrderFront(nil); return }
         let panel = NSWindow(contentRect:NSRect(x:0,y:0,width:680,height:680),
@@ -25,7 +39,7 @@ extension Application {
     }
 
     @objc func dispatchMenu(_ item:NSMenuItem) {
-        guard let key = item.representedObject as? String else { return }
+        guard validateMenuItem(item), let key = item.representedObject as? String else { return }
         send(["type":"action","name":key])
     }
 
@@ -46,6 +60,10 @@ extension Application {
         }
         let app = submenu("Folio")
         app.addItem(withTitle:"关于 Folio",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        let check = app.addItem(withTitle:"检查更新…",action:#selector(showUpdateSettings(_:)),keyEquivalent:"")
+        check.representedObject = "check"
+        check.target = self
+        app.addItem(withTitle:"更新设置…",action:#selector(showUpdateSettings(_:)),keyEquivalent:"").target = self
         app.addItem(.separator())
         let service = NSMenu(title:"服务")
         app.addItem(withTitle:"服务",action:nil,keyEquivalent:"").submenu = service

@@ -16,7 +16,7 @@ node --version
 npm --version
 ```
 
-发布新版本前，同步更新 `package.json`、`package-lock.json` 和 `tools/Info.plist` 中的版本号，并递增 `CFBundleVersion` 构建号。检查 [LICENSE](../LICENSE)、[第三方声明](../THIRD_PARTY_NOTICES.md) 及示例文稿的内容。关闭正在使用的 `dist/Folio.app`，避免构建时替换运行中的副本。
+发布新版本前，同步更新 `package.json`、`package-lock.json` 和 `tools/Info.plist` 中的版本号，并递增 `CFBundleVersion` 构建号。核对 README、使用指南、发行说明及应用内的版本文案，区分本地测试版和已发布版本。检查 [LICENSE](../LICENSE)、[第三方声明](../THIRD_PARTY_NOTICES.md) 及示例文稿的内容。关闭正在使用的 `dist/Folio.app`，避免构建时替换运行中的副本。
 
 ## 2. 制作本地测试包
 
@@ -44,6 +44,8 @@ npm ci && npm run release
 ## 3. 测试和校验
 
 完整构建后运行下面的命令。前端测试可使用本机 Google Chrome。如果未安装 Chrome，请先运行 `npx playwright install chromium` 下载测试浏览器。
+
+`npm run test:mac` 使用模拟的发行数据验证更新逻辑，无需联网。单独执行 `npm run test:updates -- --live` 可验证实际的匿名 GitHub 查询。若遇到限流，请等到 GitHub 提示的时间再试。
 
 ```sh
 npm test
@@ -110,3 +112,11 @@ xcrun notarytool log '<提交编号>' --keychain-profile '<钥匙串配置名>'
 - 从本次构建的 `dist/` 中选取 DMG、应用 ZIP、源码 ZIP 和 `SHA256SUMS.txt`。只发布对应版本，保留完整签名和票据。修改已签名应用的资源后要重新走发行流程。
 - 发布说明写明版本、最低系统版本、实测平台以及签名和公证状态。在另一台 Mac 上通过实际下载渠道验证首次启动。
 - Folio 采用[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) 源码公开许可。商业用途需另行授权。分发时保留许可条款、权利人提供的必要声明和第三方许可信息。
+
+## 6. 通过 GitHub Releases 提供更新
+
+在 [Chershi-319/Folio](https://github.com/Chershi-319/Folio/releases) 创建 GitHub Release，使用与应用一致且高于旧版的 `vX.Y.Z` 标签，附上第 5 节的安装包、源码和摘要后发布。测试版请勾选 `Pre-release`。草稿和单独的 Git 标签都不会触发更新提示。
+
+客户端只读取 [最近 100 条公开 Release](https://api.github.com/repos/Chershi-319/Folio/releases?per_page=100)，按语义版本号选出高于当前版本的最高版本。默认只比较正式版，开启「接收测试版更新」后同时比较正式版和测试版。仅递增构建号不会触发提示。
+
+发布后，用已支持更新检查的较低版本选择「Folio → 检查更新…」，核对版本号及「前往下载」打开的发行页，确认安装包可用。没有服务器推送，自动检查在用户当地每天首次启动时进行。0.2.0 等不含检查功能的旧版需要用户先手动升级一次。

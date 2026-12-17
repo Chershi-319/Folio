@@ -1,9 +1,9 @@
-import 'katex/dist/katex.min.css'
 import './print.css'
 import MarkdownIt from 'markdown-it'
 import math from '@vscode/markdown-it-katex'
 import katex from 'katex'
 import {makeWord} from './word.js'
+import {anchorIndex} from './anchors.js'
 
 // Both writers consume the same typed paragraphs and explicit page boundaries.
 // Local references are resolved by the native side, never by HTML or a URL loader.
@@ -46,12 +46,17 @@ async function parse(raw, width, height){
         case 'em_close': delete marks.italic;break
         case 's_open': marks.strike=true;break
         case 's_close': delete marks.strike;break
-        case 'link_open': if(safeHref(t.attrGet('href')))marks.href=t.attrGet('href');break
-        case 'link_close': delete marks.href;break
-        case 'image': result.push(await imageRun(t,limit,standalone));break
+        case 'link_open': {
+          const href=t.attrGet('href')||''
+          if(href.startsWith('#'))marks.fragment=href
+          else if(safeHref(href))marks.href=href
+          break
+        }
+        case 'link_close': delete marks.href;delete marks.fragment;break
+        case 'image': result.push({...await imageRun(t,limit,standalone),...marks});break
         case 'code_inline': result.push({text:t.content,code:true,...marks});break
         case 'math_inline':case 'math_inline_block':case 'math_inline_bare_block':
-          result.push({latex:t.content});break
+          result.push({latex:t.content,...marks});break
         case 'hardbreak':result.push(text('\n'));break
         case 'softbreak':result.push(text(' '));break
         default: if(t.content)result.push({text:t.content,...marks})
@@ -59,7 +64,7 @@ async function parse(raw, width, height){
     }
     return result
   }
-  const blocks=[],lists=[]
+  const blocks=[],lists=[],titles=[]
   let quote=0,prefix='',heading=0,table=null,row=null
   for(const [i,t] of tokens.entries()){
     switch(t.type){
@@ -104,6 +109,8 @@ async function parse(raw, width, height){
           blocks.push({type:'math',latex:runs[0].latex})
         } else {
           const type=heading?'heading':prefix?'list':quote?'quote':'paragraph'
+          // List numbers and bullets are layout, not part of a heading's URL.
+          if(heading)titles.push(runs.map(r=>r.text??r.latex??r.alt??'').join(''))
           if(prefix){
             if(/^\[[ xX]\]\s/.test(runs[0]?.text||'')){
               prefix=prefix.replace(/•  $/,'')
@@ -117,44 +124,66 @@ async function parse(raw, width, height){
       }
     }
   }
+  const headings=blocks.filter(b=>b.type==='heading')
+  const index=anchorIndex(titles)
+  // Resolve forward references before pagination, then carry only local IDs.
+  function resolve(runs){
+    for(const run of runs||[]){
+      if(!run.fragment)continue
+      const pos=index.find(run.fragment)
+      if(pos>=0)run.targetId=headings[pos].anchorId=pos+1
+      delete run.fragment
+    }
+  }
+  for(const block of blocks){
+    if(block.type==='table'){
+      for(const row of block.rows)for(const cell of row)resolve(cell)
+    }else resolve(block.runs)
+  }
   return blocks
 }
-function drawRuns(element,runs){
+function drawRuns(element,runs,measure){
   for(const r of runs){
+    let el
     if(r.type==='image'){
       const img=tag('img')
       img.src=r.data;img.style.width=r.width+'px';img.style.height=r.height+'px'
-      element.append(img)
+      el=img
+      if(r.href){el=tag('a');el.style.display='inline-block';el.append(img)}
     } else if(r.latex!=null){
-      const el=tag('span')
-      katex.render(r.latex,el,mathOptions);element.append(el)
+      el=tag(r.href?'a':'span')
+      if(r.scale)el.style.fontSize=r.scale+'em'
+      katex.render(r.latex,el,mathOptions)
+      measure?.push([el,r])
     }else {
-      const el=tag(r.href?'a':r.code?'code':'span')
-      if(r.href)el.href=r.href
+      el=tag(r.href?'a':r.code?'code':'span')
       if(r.italic)el.style.fontStyle='italic'
       if(r.bold)el.style.fontWeight='bold'
       if(r.strike)el.style.textDecoration='line-through'
       el.textContent=r.text
-      element.append(el)
     }
+    if(r.targetId)el.dataset.jump=String(r.targetId)
+    if(r.href)el.href=r.href
+    element.append(el)
   }
 }
-function draw(b){
+function draw(b,measure){
   const name=({heading:'h'+b.level,image:'figure',code:'pre',table:'table',quote:'blockquote',rule:'hr',math:'div'})[b.type]||'p'
   const el=tag(name,b.type)
+  if(b.anchorId)el.dataset.destination=String(b.anchorId)
   if(b.type==='table'){
     for(const [i,row] of b.rows.entries()){
       const tr=tag('tr')
       for(const [j,runs] of row.entries()){
         const cell=tag(i?'td':'th')
         cell.style.textAlign=b.align[j]||'left'
-        drawRuns(cell,runs);tr.append(cell)
+        drawRuns(cell,runs,measure);tr.append(cell)
       }
       el.append(tr)
     }
   }else if(b.type==='image')drawRuns(el,[b])
   else if(b.type==='math')katex.render(b.latex,el,{...mathOptions,displayMode:true})
-  else if(b.runs)drawRuns(el,b.runs)
+  else if(b.runs)drawRuns(el,b.runs,measure)
   return el
 }
 
@@ -191,11 +220,18 @@ function paginate(blocks,options,bodyHeight){
   }
   const height=()=>article.getBoundingClientRect().height
   const fits=(...items)=>{
-    const nodes=items.map(draw)
+    const nodes=items.map(item=>draw(item))
     article.append(...nodes)
     const ok=height()<=bodyHeight
     for(const n of nodes)n.remove()
     return ok
+  }
+  const oversized=b=>{
+    const probe=draw(b)
+    article.append(probe)
+    const tall=probe.getBoundingClientRect().height>bodyHeight
+    probe.remove()
+    return tall
   }
   const place=block=>{
     const el=draw(block);article.append(el)
@@ -213,7 +249,11 @@ function paginate(blocks,options,bodyHeight){
     const next=blocks[i+1]
     if(page.length && next && (b.type==='heading'||(b.type==='image'&&next.type==='caption'))){
       const after=next.type==='table'?{...next,rows:next.rows.slice(0,2)}:next
-      if(!fits(b,after))newPage()
+      if(!fits(b,after)){
+        // An oversized paragraph has to split anyway. Reserve room for its
+        // opening lines instead of pushing the heading off a nearly empty page.
+        if(!next.runs || !oversized(next) || !fits(b,splitText(next,80)[0]))newPage()
+      }
     }
     while(b){
       if(fits(b)){place(b);break}
@@ -222,13 +262,7 @@ function paginate(blocks,options,bodyHeight){
       const split=n=>table?[{...b,rows:b.rows.slice(0,n)},{...b,rows:[b.rows[0],...b.rows.slice(n)]}]:splitText(b,n)
       // Keep the start of a long paragraph with its heading. Use a new
       // sheet for ordinary paragraphs only if they fit there in full.
-      if(!table && page.length && page.at(-1).type!=='heading'){
-        const probe=draw(b)
-        article.append(probe)
-        const short=probe.getBoundingClientRect().height<=bodyHeight
-        probe.remove()
-        if(short){newPage();continue}
-      }
+      if(!table && page.length && page.at(-1).type!=='heading' && !oversized(b)){newPage();continue}
       let lo=table?2:1,hi=count-1,match=0
       while(lo<=hi){
         const n=Math.floor((lo+hi)/2),[first]=split(n)
@@ -261,9 +295,20 @@ window.preparePrint=async function(raw,settings){
   const sample=tag('section')
   const warm=tag('article')
   sample.append(warm);document.body.append(sample)
-  for(const b of blocks)warm.append(draw(b))
+  const formulas=[]
+  for(const b of blocks)warm.append(draw(b,formulas))
   void warm.offsetHeight
   await document.fonts.ready
+  // KaTeX can break at operators, but an individual fraction or matrix can
+  // still run off the page or across adjacent table cells. Measure with the
+  // loaded fonts and shrink only oversized lines before calculating page breaks.
+  for(const [el,run] of formulas){
+    const parent=el.parentElement, css=getComputedStyle(parent)
+    const room=parent.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)
+    let widest=0
+    for(const rect of el.getClientRects())widest=Math.max(widest,rect.width)
+    if(widest>room && room>0)run.scale=.98*room/widest
+  }
   sample.remove()
   const pages=paginate(blocks,settings,h-2*my-12)
   for(const el of document.body.children)el.hidden=true
@@ -276,5 +321,16 @@ window.showPrintPage=async function(index){
   await Promise.all([...next.querySelectorAll('img')].map(img=>img.decode()))
   void next.offsetHeight
   await document.fonts.ready
-  return true
+  const origin=next.getBoundingClientRect()
+  const targets=[],links=[]
+  for(const el of next.querySelectorAll('[data-destination]')){
+    targets.push({id:+el.dataset.destination,y:el.getBoundingClientRect().top-origin.top})
+  }
+  for(const el of next.querySelectorAll('[data-jump]')){
+    // A wrapped label needs one clickable rectangle on each line.
+    for(const r of el.getClientRects()){
+      if(r.width && r.height)links.push({id:+el.dataset.jump,x:r.left-origin.left,y:r.top-origin.top,w:r.width,h:r.height})
+    }
+  }
+  return {targets,links}
 }

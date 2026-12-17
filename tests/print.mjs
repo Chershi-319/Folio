@@ -9,7 +9,7 @@ import { chromium } from 'playwright'
 import { strFromU8, unzipSync } from 'fflate'
 
 const demo=await readFile('examples/海上观星.md','utf8')
-const sea=await readFile('examples/sea.png')
+const sea=await readFile('examples/sea.jpg')
 const browser=await chromium.launch({
   ...(existsSync('/Applications/Google Chrome.app') ? {channel:'chrome'} : {}),
   args:['--allow-file-access-from-files']
@@ -27,10 +27,10 @@ try {
     window.webkit={messageHandlers:{asset:{
       async postMessage(src){
         window.assetRequests.push(src)
-        return src==='sea.png' ? data : ''
+        return src==='sea.jpg' ? data : ''
       }
     }}}
-  },'data:image/png;base64,'+sea.toString('base64'))
+  },'data:image/jpeg;base64,'+sea.toString('base64'))
   await page.goto(pathToFileURL(resolve('.build/web/print.html')).href)
   assert.equal(await page.evaluate(()=>typeof window.preparePrint),'function')
 
@@ -76,26 +76,48 @@ try {
   assert.ok(Math.abs(sample.w-595.28)<.1 && Math.abs(sample.h-841.89)<.1)
   assert.match(sample.visible[0].text,/暮光中的海天线/)
   assert.deepEqual(sample.visible[0].cells,['织女星','牛郎星','天津四'])
-  assert.deepEqual(await page.evaluate(()=>window.assetRequests),['sea.png'])
+  assert.deepEqual(await page.evaluate(()=>window.assetRequests),['sea.jpg'])
   assert.ok(await page.locator('figure img').evaluate(img=>img.complete && img.naturalWidth>0))
   assert.equal(await page.locator('.math .katex').count(),1)
   assert.equal(await page.locator('.katex-error').count(),0)
   assert.match(sample.xml,/<w:tbl>/)
   assert.match(sample.xml,/<m:f>/)
   assert.match(sample.xml,/<w:drawing>/)
-  assert.ok(sea.equals(sample.files['word/media/image1.png']))
+  assert.ok(sea.equals(sample.files['word/media/image1.jpg']))
 
-  const inline=await prepare('海上 ![小图](sea.png) 观测 $x^2$\n\n| 图 | 数值 |\n| --- | ---: |\n| ![表内图片](sea.png) | $y_i$ |')
-  assert.deepEqual(await page.evaluate(()=>window.assetRequests),['sea.png'])
+  const inline=await prepare('海上 ![小图](sea.jpg) 观测 $x^2$\n\n| 图 | 数值 |\n| --- | ---: |\n| ![表内图片](sea.jpg) | $y_i$ |')
+  assert.deepEqual(await page.evaluate(()=>window.assetRequests),['sea.jpg'])
   assert.equal(await page.locator('p img, td img').count(),2)
   assert.equal(await page.locator('p .katex, td .katex').count(),2)
   assert.equal((inline.xml.match(/<w:drawing>/g)||[]).length,2)
   assert.equal((inline.xml.match(/<m:oMath>/g)||[]).length,2)
   assert.equal(Object.keys(inline.files).filter(key=>key.startsWith('word/media/')).length,1)
 
+  // Image and equation labels point to a heading nested in a numbered list.
+  const linked=await prepare('[![照片](sea.jpg)](#星图)\n\n[$x^2$](#星图)\n\n1. ## 星图')
+  const layout=await page.evaluate(()=>window.showPrintPage(0))
+  assert.equal(layout.targets.length,1)
+  assert.equal(layout.links.length,2)
+  assert.ok(layout.links.every(l=>l.id===layout.targets[0].id && l.w>0 && l.h>0))
+  assert.match(linked.xml,/<w:hyperlink w:anchor="FolioHeading1"><w:r><w:drawing>/)
+  assert.match(linked.xml,/<w:hyperlink w:anchor="FolioHeading1"><m:oMath>/)
+
+  // A long, unbreakable inline expression must stay inside its column.
+  const wide=String.raw`\frac{\text{这是公式}}{c^2}`.repeat(16)
+  const sized=await prepare('正文 $'+wide+'$ 公式\n\n| 指标 | 数值 |\n| --- | --- |\n| 检验 | $'+wide+'$ |')
+  assert.equal((sized.xml.match(/<m:f>/g)||[]).length,32)
+  const sizes=await page.locator('.katex-html').evaluateAll(nodes=>nodes.map(n=>{
+    const bounds=n.closest('p,td').getBoundingClientRect(), rect=n.getBoundingClientRect()
+    return rect.left>=bounds.left-1 && rect.right<=bounds.right+1
+  }))
+  assert.deepEqual(sizes,[true,true])
+
   // The first page must retain the start of an oversized paragraph with its heading.
   const headed=await prepare('# title\n\n'+'好'.repeat(2200))
   assert.ok(headed.visible[0].text.startsWith('title好'),'A heading must not occupy a page by itself')
+  const intro=await prepare('前言\n\n## 第二章\n\n'+'好'.repeat(2200))
+  assert.ok(intro.visible[0].text.startsWith('前言第二章好'),'Keep the heading and opening lines with the introduction')
+  assert.equal(intro.visible.map(s=>s.text).join(''),'前言第二章'+'好'.repeat(2200))
 
   // Exercise a single paragraph too tall to fit a page, including UTF-16 pairs.
   const longText='海天线🌙天空逐渐变暗，依次记录高度。'.repeat(245)
